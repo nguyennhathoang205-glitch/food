@@ -26,9 +26,11 @@ import hmac
 import json
 import os
 import re
+import secrets
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 from flask import Blueprint, Response, redirect, request
 
@@ -138,6 +140,41 @@ def google_exchange(code, redirect_uri):
 
 
 # ------------------------------------------------------------------
+# Tai khoan: dung ham san co cua auth.py (khong can sua auth.py)
+# ------------------------------------------------------------------
+
+def _google_login(email, name):
+    """Email da duoc Google xac minh. Chua co tai khoan thi tu tao (mat khau ngau nhien,
+    khong dang nhap thuong duoc); da co thi dung lai tai khoan do (cung email = cung nguoi)."""
+    email = (email or "").strip().lower()
+
+    if not _auth._EMAIL_RE.match(email):
+        return None, "Email Google không hợp lệ."
+
+    name = (name or "").strip() or email.split("@")[0]
+
+    with _auth._lock:
+        users = _auth._read()
+        user = users.get(email) or _auth._sb_find_user(email)
+
+        if user is None:
+            salt = secrets.token_hex(16)
+            user = {
+                "id": "u" + uuid.uuid4().hex[:12],
+                "name": name,
+                "salt": salt,
+                "hash": _auth._hash(secrets.token_urlsafe(32), salt),
+                "created": int(time.time()),
+            }
+            _auth._sb_save_user(email, user)
+
+        users[email] = user
+        _auth._write(users)
+
+    return {"id": user["id"], "email": email, "name": user["name"]}, None
+
+
+# ------------------------------------------------------------------
 # Route
 # ------------------------------------------------------------------
 
@@ -183,7 +220,7 @@ def callback():
     if not info.get("email") or info.get("email_verified") not in (True, "true"):
         return _back(scheme, error="Email Google chưa được xác minh.")
 
-    user, error = _auth.google_login(info["email"], info.get("name"))
+    user, error = _google_login(info["email"], info.get("name"))
 
     if error or not user:
         return _back(scheme, error=error or "Không đăng nhập được.")

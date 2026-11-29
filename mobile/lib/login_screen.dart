@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'auth_http.dart' as http;
 
@@ -81,6 +84,57 @@ class _LoginScreenState extends State<LoginScreen> {
             ? 'Không kết nối được máy chủ. Hãy bật backend rồi thử lại.'
             : msg;
       });
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
+    }
+  }
+
+  // Dang nhap Google: mo trinh duyet he thong toi backend, backend tra token ve
+  // qua link foodscan://auth?token=... (xem backend/google_auth_api.py).
+  Future<void> _googleSignIn() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final result = await FlutterWebAuth2.authenticate(
+        url: '${widget.baseUrl}/api/auth/google/start?scheme=foodscan',
+        callbackUrlScheme: 'foodscan',
+      );
+
+      final q = Uri.parse(result).queryParameters;
+
+      if (q['error'] != null && q['error']!.isNotEmpty) {
+        throw Exception(q['error']);
+      }
+
+      final token = q['token'];
+      final uid = q['uid'];
+
+      if (token == null || uid == null) {
+        throw Exception('Không nhận được phiên đăng nhập từ Google.');
+      }
+
+      await http.AuthSession.save(
+        token: token,
+        userId: uid,
+        name: q['name'] ?? '',
+        email: q['email'] ?? '',
+      );
+
+      widget.onAuthed();
+    } on PlatformException catch (e) {
+      // Nguoi dung dong cua so Google -> khong coi la loi.
+      if (e.code != 'CANCELED' && mounted) {
+        setState(() => error = 'Không mở được đăng nhập Google.');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
       if (mounted) {
         setState(() => loading = false);
@@ -438,7 +492,42 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
+
+                      // Dang nhap bang Google (an tren web: dung ban mobile)
+                      if (!kIsWeb) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: OutlinedButton.icon(
+                            onPressed: loading ? null : _googleSignIn,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              side: const BorderSide(color: _slateBorder),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
+                            icon: Text(
+                              'G',
+                              style: GoogleFonts.plusJakartaSans(
+                                color: const Color(0xFF4285F4),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 18,
+                              ),
+                            ),
+                            label: Text(
+                              'Tiếp tục với Google',
+                              style: GoogleFonts.plusJakartaSans(
+                                color: _slateInk,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
 
                       // Guest quick entry
                       InkWell(

@@ -13,6 +13,7 @@ import '../../core/app_config.dart';
 import '../../core/app_session.dart';
 import '../../models/models.dart';
 import '../../services/offline_service.dart' show isNetworkError;
+import '../../services/offline_warnings.dart';
 import '../../services/on_device_detector.dart';
 import '../../label_scanner.dart'
     show NutritionLabelScannerView, BarcodeScannerView, buildDiseaseBreakdown;
@@ -199,6 +200,8 @@ class _ScanScreenState extends State<ScanScreen> {
 
   // Goi y mon (class id) do AI chay tren may khi mat mang.
   List<int> offlineSuggestions = [];
+  // Do tin cay (0..1) tuong ung offlineSuggestions.
+  List<double> offlineScores = [];
 
   // Ten mon an CHINH do Gemini Vision nhan dien tren toan bo tam anh (backend
   // tra ve trong field "main_dish"), khong gioi han trong 68 class YOLO da
@@ -254,6 +257,24 @@ class _ScanScreenState extends State<ScanScreen> {
       (geminiMainDish != null && geminiMainDish!.isNotEmpty) ||
       communityMatch != null ||
       (totalNutrition != null && totalNutrition!.calories > 0);
+
+  @override
+  void initState() {
+    super.initState();
+    OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
+  }
+
+  // Mo man hinh ket qua offline (AI tren may + canh bao tu ho so luu san).
+  Future<void> _openOfflinePicker() async {
+    final meal = await showOfflineFoodPicker(
+      context,
+      suggestedIds: offlineSuggestions,
+      suggestedScores: offlineScores,
+    );
+    if (meal != null) {
+      await widget.onAddMeal(meal);
+    }
+  }
 
   Widget _warningTile(Map<String, String> w) {
     final red = w['level'] == 'red';
@@ -427,7 +448,8 @@ class _ScanScreenState extends State<ScanScreen> {
         ),
       );
 
-      final streamed = await request.send();
+      // Song yeu / mat mang: sau 30 giay chuyen sang AI tren may thay vi treo.
+      final streamed = await request.send().timeout(const Duration(seconds: 30));
 
       final response = await http.Response.fromStream(streamed);
 
@@ -489,22 +511,42 @@ class _ScanScreenState extends State<ScanScreen> {
 
       // Gui ket qua scan nay cho FoodScanShell de lam ngu canh cho chat AI.
       widget.onScanResult?.call(data);
+      OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
     } catch (e) {
       if (isNetworkError(e) &&
           selectedImageBytes != null &&
           OnDeviceDetector.isSupported) {
         try {
           final local = await OnDeviceDetector.detect(selectedImageBytes!);
-          offlineSuggestions = local.map((d) => d.classId).take(3).toList();
+          final ids = <int>[];
+          final scores = <double>[];
+          for (final d in local) {
+            if (ids.contains(d.classId)) continue;
+            ids.add(d.classId);
+            scores.add(d.score);
+            if (ids.length >= 3) break;
+          }
+          offlineSuggestions = ids;
+          offlineScores = scores;
         } catch (_) {
           offlineSuggestions = [];
+          offlineScores = [];
         }
       }
       setState(() {
         errorMessage = isNetworkError(e)
-            ? 'Không kết nối được máy chủ (mất mạng hoặc sóng yếu).'
+            ? (offlineSuggestions.isNotEmpty
+                ? 'Đang offline: dùng AI trên máy để nhận diện món.'
+                : 'Không kết nối được máy chủ (mất mạng hoặc sóng yếu).')
             : 'Không nhận diện được.\n$e';
       });
+
+      // Co ket qua tu AI tren may -> mo ngay, khong bat nguoi dung bam them nut.
+      if (isNetworkError(e) && offlineSuggestions.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openOfflinePicker();
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1148,15 +1190,7 @@ class _ScanScreenState extends State<ScanScreen> {
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
-                          onPressed: () async {
-                            final meal = await showOfflineFoodPicker(
-                              context,
-                              suggestedIds: offlineSuggestions,
-                            );
-                            if (meal != null) {
-                              await widget.onAddMeal(meal);
-                            }
-                          },
+                          onPressed: _openOfflinePicker,
                           icon: const Icon(Icons.cloud_off_rounded, size: 18),
                           label: const Text(
                             'Không có mạng? Chọn món thủ công (offline)',
