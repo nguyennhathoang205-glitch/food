@@ -38,6 +38,19 @@
 	<string>FoodScan AI cần vị trí GPS để đo quãng đường và calo tiêu hao khi chạy bộ, đi bộ hoặc đạp xe.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>FoodScan AI cần cảm biến chuyển động để đếm bước chân khi tập luyện.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>foodscan.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>foodscan</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

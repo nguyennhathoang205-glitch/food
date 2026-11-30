@@ -109,6 +109,21 @@ def _page(message, status=400):
 
 
 def _back(scheme, **params):
+    callback_url = f"foodscan://auth?" + urllib.parse.urlencode(params)
+    if scheme == "web":
+        payload_json = json.dumps({"flutter-web-auth-2": callback_url})
+        url_json = json.dumps(callback_url)
+        html = (
+            "<!doctype html><meta charset=utf-8><title>Đăng nhập Google</title>"
+            "<script>"
+            f"try {{ localStorage.setItem('flutter-web-auth-2', {url_json}); }} catch (e) {{}}"
+            f"if (window.opener) {{ window.opener.postMessage({payload_json}, '*'); }}"
+            "setTimeout(function() { window.close(); }, 50);"
+            "</script>"
+            "<body style='font-family:sans-serif;padding:24px'>"
+            "<p>Đã xác thực Google. Cửa sổ này sẽ tự đóng...</p></body>"
+        )
+        return Response(html, status=200, mimetype="text/html")
     return redirect(f"{scheme}://auth?" + urllib.parse.urlencode(params), code=302)
 
 

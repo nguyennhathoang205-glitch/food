@@ -192,6 +192,18 @@ code block, khong giai thich gi them truoc/sau), dung CHINH XAC cau truc:
 {
   "main_dish": "<ten mon>",
   "ingredients": ["<thanh phan>", "<thanh phan>"],
+  "ingredient_items": [
+    {
+      "name": "<ten thanh phan cu the>",
+      "subtitle": "<mo ta ngan nguyen lieu con hoac cach che bien, co the de chuoi rong>",
+      "grams": <so nguyen>,
+      "calories": <so nguyen>,
+      "protein_g": <so thuc>,
+      "fat_g": <so thuc>,
+      "carbs_g": <so thuc>,
+      "fiber_g": <so thuc>
+    }
+  ],
   "estimated_weight_g": <so nguyen>,
   "estimated_total": {
     "calories": <so nguyen>,
@@ -211,6 +223,7 @@ Yeu cau:
   + Neu anh chi co trai cay: ghi ten loai trai cay cu the hoac "Đĩa trái cây".
   + Neu anh khong co do an: de null.
 - "ingredients": liet ke CHI TIET va CU THE 3-10 mon/thanh phan/loai rau/trai cay NHIN THAY trong anh (vd: "Rau muống luộc", "Canh cải ngọt nấu mọc", "Thịt heo quay giòn bì", "Cà pháo muối", "Xoài xanh", "Nước mắm tỏi ớt" - tuyet doi khong ghi chung chung "rau luộc" khi co the nhan ra rau muống, rau cải, bắp cải, bông cải...), moi phan tu la 1 cum tu ngan tieng Viet co dau.
+- "ingredient_items": boc tach tung thanh phan tren dia/to thanh danh sach chi tiet 4-8 muc (vd dia Com tam tach thanh: "Cơm trắng (chung)" 180g, "Thịt lợn, nạc nọng, nướng" 90g, "Chả trứng hấp" 45g, "Nem thính, da (bì) lợn" 25g, "Trứng gà ốp la, có dầu" 45g, "Đồ chua, cà rốt củ cải ngâm chua ngọt" 30g voi subtitle "Cà rốt, củ cải, giấm, đường, muối", "Dưa chuột (dưa leo)" 20g). Tong grams va calories cua ingredient_items phai khop voi estimated_weight_g va estimated_total.
 - "estimated_weight_g": uoc tinh TONG KHOI LUONG phan an (gam) sat thuc te
   khau phan 1 nguoi Viet an:
   + 1 dia com tam / com suon / com ga tieu chuan: 350 - 400g (~600-680 kcal,
@@ -294,9 +307,33 @@ def _parse_dish_analysis_json(raw_text):
         "carbs_g": round(carb, 1),
     }
 
+    raw_items = data.get("ingredient_items")
+    parsed_items = []
+    if isinstance(raw_items, list):
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            nm = str(it.get("name") or "").strip()
+            if not nm:
+                continue
+            parsed_items.append({
+                "name": nm,
+                "subtitle": str(it.get("subtitle") or "").strip(),
+                "grams": max(int(round(number_or_zero(it.get("grams")))), 5),
+                "calories": max(round(number_or_zero(it.get("calories")), 1), 1.0),
+                "protein_g": round(max(number_or_zero(it.get("protein_g")), 0.0), 1),
+                "fat_g": round(max(number_or_zero(it.get("fat_g")), 0.0), 1),
+                "carbs_g": round(max(number_or_zero(it.get("carbs_g")), 0.0), 1),
+                "fiber_g": round(max(number_or_zero(it.get("fiber_g")), 0.0), 1),
+            })
+
+    if not ingredients and parsed_items:
+        ingredients = [x["name"] for x in parsed_items]
+
     return {
         "main_dish": main_dish,
         "ingredients": ingredients,
+        "ingredient_items": parsed_items,
         "estimated_total": estimated_total,
         "estimated_weight_g": round(weight_g),
     }
@@ -542,6 +579,150 @@ def infer_default_ingredients(dish_name, detections=None):
     if dish_name:
         return [dish_name, "Nguyên liệu đạm & tinh bột", "Rau gia vị đi kèm"]
     return []
+
+
+# Mau dinh luong chi tiet tung thanh phan (grams, kcal, dam, beo, carb, xo, mo ta phu)
+# cho cac mon Viet pho bien khi fallback hoac khi Gemini chi tra danh sach ten.
+_ITEMIZED_DISH_TEMPLATES = {
+    "cơm tấm": [
+        # Dinh luong chuan 1 dia com tam suon bi cha trung (~450g, ~780 kcal)
+        # theo mat do NIN: com chin ~130 kcal/100g, suon nuong ~250, trung op la ~220.
+        ("Cơm tấm", "Gạo tấm nấu chín", 190, 247, 5.0, 0.6, 54.0, 0.8),
+        ("Thịt lợn, nạc nọng / sườn nướng", "Ướp mật ong, nước mắm, tỏi sả", 100, 250, 22.0, 16.5, 3.5, 0.0),
+        ("Chả trứng hấp", "Trứng gà, thịt băm, miến, mộc nhĩ", 50, 90, 6.0, 6.2, 2.5, 0.2),
+        ("Bì heo trộn thính", "Bì heo thái sợi trộn thính gạo", 30, 62, 5.4, 3.3, 2.6, 0.1),
+        ("Trứng gà ốp la", "Chiên dầu thực vật, hành lá", 50, 110, 6.5, 8.5, 0.5, 0.0),
+        ("Đồ chua cà rốt củ cải", "Cà rốt, củ cải, giấm, đường, muối", 30, 24, 0.3, 0.1, 5.5, 0.8),
+        ("Dưa leo thái lát", "Ăn kèm giảm ngấy", 20, 3, 0.1, 0.0, 0.6, 0.3),
+    ],
+    "phở": [
+        ("Bánh phở tươi", "Sợi phở gạo tẻ", 180, 220, 4.2, 0.5, 48.5, 0.6),
+        ("Thịt bò / gà thái lát", "Thịt nạc tái / chín", 85, 165, 21.0, 8.5, 0.0, 0.0),
+        ("Nước dùng hầm xương", "Ninh xương ống, thảo quả, quế hồi", 140, 65, 4.5, 4.8, 1.5, 0.0),
+        ("Giá đỗ, hành lá & rau thơm", "Ngò gai, húng quế, hành tây", 35, 12, 0.9, 0.1, 2.2, 1.1),
+    ],
+    "bún bò": [
+        ("Bún sợi to", "Bún gạo tươi", 180, 210, 4.0, 0.4, 46.5, 0.6),
+        ("Thịt bắp bò & giò heo", "Luộc chín mềm", 90, 195, 22.0, 11.5, 0.0, 0.0),
+        ("Chả bò / cua Huế", "Chả quết hấp chín", 35, 68, 5.5, 4.5, 1.4, 0.0),
+        ("Nước dùng xương hầm sả ruốc", "Sả, mắm ruốc Huế, dầu màu điều", 130, 72, 3.8, 5.6, 1.8, 0.0),
+        ("Rau muống bào & hoa chuối", "Rau sống ăn kèm", 40, 12, 0.8, 0.1, 2.2, 1.4),
+    ],
+    "bún chả": [
+        ("Bún tươi", "Bún rối / bún lá", 170, 195, 3.8, 0.4, 43.0, 0.5),
+        ("Chả viên thịt heo nướng", "Thịt nạc vai băm nướng than", 70, 185, 14.5, 13.5, 1.8, 0.0),
+        ("Thịt ba chỉ nướng", "Ướp nước hàng, mắm, hành tỏi", 55, 165, 10.5, 13.0, 1.5, 0.0),
+        ("Đu đủ & cà rốt ngâm chua", "Giấm, đường, tỏi ớt", 35, 25, 0.3, 0.1, 5.8, 0.7),
+        ("Rau sống & nước mắm chấm", "Xà lách, tía tô, kinh giới", 45, 28, 0.9, 0.1, 5.8, 1.2),
+    ],
+    "bánh mì": [
+        ("Bánh mì vỏ giòn", "Bột mì nướng giòn", 95, 255, 7.8, 1.8, 51.0, 2.1),
+        ("Thịt heo / chả lụa", "Thịt nguội / thịt nướng & chả", 65, 145, 13.5, 9.2, 1.8, 0.0),
+        ("Pate gan & sốt bơ", "Quết trong ruột bánh", 20, 68, 2.5, 6.2, 0.6, 0.0),
+        ("Đồ chua, dưa leo & ngò rí", "Cà rốt, củ cải ngâm, dưa chuột", 35, 16, 0.4, 0.1, 3.4, 0.8),
+    ],
+}
+
+
+def build_itemized_ingredients(
+    dish_name,
+    ingredients,
+    total_nutrition,
+    estimated_weight_g,
+    gemini_items=None,
+):
+    """Tao danh sach thanh phan co dinh luong chi tiet (name, subtitle, grams,
+    calories, protein_g, fat_g, carbs_g, fiber_g) khop voi tong dinh duong."""
+    target_cal = max(number_or_zero((total_nutrition or {}).get("calories")), 0.0)
+    target_pro = max(number_or_zero((total_nutrition or {}).get("protein_g")), 0.0)
+    target_fat = max(number_or_zero((total_nutrition or {}).get("fat_g")), 0.0)
+    target_carb = max(number_or_zero((total_nutrition or {}).get("carbs_g")), 0.0)
+    target_w = max(number_or_zero(estimated_weight_g), 100.0)
+
+    items = []
+    if isinstance(gemini_items, list) and len(gemini_items) >= 2:
+        items = [dict(x) for x in gemini_items if isinstance(x, dict) and x.get("name")]
+
+    if not items:
+        low = (dish_name or "").lower()
+        matched_tpl = None
+        for key, tpl in _ITEMIZED_DISH_TEMPLATES.items():
+            if key in low:
+                matched_tpl = tpl
+                break
+
+        if matched_tpl:
+            for nm, sub, g, cal, p, f, c, fib in matched_tpl:
+                items.append({
+                    "name": nm,
+                    "subtitle": sub.strip(),
+                    "grams": g,
+                    "calories": cal,
+                    "protein_g": p,
+                    "fat_g": f,
+                    "carbs_g": c,
+                    "fiber_g": fib,
+                })
+        else:
+            names = [str(x).strip() for x in (ingredients or []) if str(x).strip()]
+            if not names:
+                names = [dish_name or "Món ăn chính"]
+            n = len(names)
+            for idx, nm in enumerate(names):
+                nl = nm.lower()
+                # Phan bo ty trong hop ly giua tinh bot / dam / rau gia vi
+                if any(k in nl for k in ("cơm", "bún", "phở", "mì", "miến", "bánh", "xôi", "cháo")):
+                    w_share, cal_share, p_s, f_s, c_s, fib, sub = (
+                        0.42, 0.44, 0.18, 0.08, 0.74, 0.8, "Tinh bột chính"
+                    )
+                elif any(k in nl for k in ("thịt", "sườn", "bò", "gà", "cá", "tôm", "trứng", "chả", "bì", "đậu", "nem", "xúc xích")):
+                    w_share, cal_share, p_s, f_s, c_s, fib, sub = (
+                        0.28, 0.38, 0.62, 0.65, 0.08, 0.1, "Nguồn đạm & chất béo"
+                    )
+                elif any(k in nl for k in ("rau", "dưa", "đồ chua", "cà rốt", "giá", "hành", "ngò", "canh", "cải", "xà lách")):
+                    w_share, cal_share, p_s, f_s, c_s, fib, sub = (
+                        0.15, 0.06, 0.06, 0.03, 0.10, 1.2, "Chất xơ & vitamin"
+                    )
+                else:
+                    w_share = 1.0 / max(n, 1)
+                    cal_share = 1.0 / max(n, 1)
+                    p_s = f_s = c_s = 1.0 / max(n, 1)
+                    fib = 0.4
+                    sub = "Thành phần món ăn"
+                items.append({
+                    "name": nm,
+                    "subtitle": sub,
+                    "grams": max(int(round(target_w * w_share)), 15),
+                    "calories": max(round(target_cal * cal_share, 1), 5.0),
+                    "protein_g": round(target_pro * p_s, 1),
+                    "fat_g": round(target_fat * f_s, 1),
+                    "carbs_g": round(target_carb * c_s, 1),
+                    "fiber_g": fib,
+                })
+
+    # Chuan hoa de tong calories / macros / grams cua items khop voi total_nutrition
+    if items and target_cal > 0:
+        sum_cal = sum(max(number_or_zero(x.get("calories")), 0.1) for x in items) or 1.0
+        sum_w = sum(max(number_or_zero(x.get("grams")), 1.0) for x in items) or 1.0
+        sum_p = sum(max(number_or_zero(x.get("protein_g")), 0.0) for x in items)
+        sum_f = sum(max(number_or_zero(x.get("fat_g")), 0.0) for x in items)
+        sum_c = sum(max(number_or_zero(x.get("carbs_g")), 0.0) for x in items)
+
+        cal_ratio = target_cal / sum_cal
+        w_ratio = target_w / sum_w if target_w > 0 else 1.0
+        p_ratio = (target_pro / sum_p) if sum_p > 0.1 else cal_ratio
+        f_ratio = (target_fat / sum_f) if sum_f > 0.1 else cal_ratio
+        c_ratio = (target_carb / sum_c) if sum_c > 0.1 else cal_ratio
+
+        for x in items:
+            x["grams"] = max(int(round(number_or_zero(x.get("grams")) * w_ratio)), 5)
+            x["calories"] = max(round(number_or_zero(x.get("calories")) * cal_ratio, 1), 1.0)
+            x["protein_g"] = round(number_or_zero(x.get("protein_g")) * p_ratio, 1)
+            x["fat_g"] = round(number_or_zero(x.get("fat_g")) * f_ratio, 1)
+            x["carbs_g"] = round(number_or_zero(x.get("carbs_g")) * c_ratio, 1)
+            x["fiber_g"] = round(max(number_or_zero(x.get("fiber_g")), 0.1), 1)
+
+    return items
 
 
 # ============================================================
@@ -2126,6 +2307,13 @@ def detect():
     )
 
     dish_for_3d = main_dish or (detections[0]["name_vi"] if detections else "Món ăn")
+    ingredient_items = build_itemized_ingredients(
+        dish_name=dish_for_3d,
+        ingredients=ingredients,
+        total_nutrition=total_nutrition,
+        estimated_weight_g=estimated_weight_g,
+        gemini_items=gemini_analysis.get("ingredient_items") if gemini_analysis else None,
+    )
     vol_3d = volume_3d.estimate_3d_volume(
         image=image,
         dish_name=dish_for_3d,
@@ -2160,6 +2348,9 @@ def detect():
 
         "ingredients":
             ingredients,
+
+        "ingredient_items":
+            ingredient_items,
 
         "nutrition_source":
             nutrition_source,
@@ -3249,6 +3440,10 @@ def _gemini_call_raw(contents, config=None):
         return None, False
 
     keys_tried = 0
+    models_to_try = []
+    for _m in (GEMINI_MODEL_NAME, "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
+        if _m and _m not in models_to_try:
+            models_to_try.append(_m)
 
     while keys_tried < len(GEMINI_API_KEYS):
         client = get_gemini_client()
@@ -3256,12 +3451,10 @@ def _gemini_call_raw(contents, config=None):
         if client is None:
             break
 
-        retries_left = 3
-
-        while retries_left > 0:
+        for candidate_model in models_to_try:
             try:
                 response = client.models.generate_content(
-                    model=GEMINI_MODEL_NAME,
+                    model=candidate_model,
                     contents=contents,
                     config=config or {},
                 )
@@ -3270,13 +3463,11 @@ def _gemini_call_raw(contents, config=None):
                 if gemini_fast.is_config_error(e):
                     return None, True      # tham so thinking khong hop le, khong phai qua tai
 
-                retries_left -= 1
-
-                if _is_temporary_error(str(e)) and retries_left > 0:
-                    time.sleep(1.5)
+                err_str = str(e)
+                if "NOT_FOUND" in err_str or "404" in err_str or _is_temporary_error(err_str):
                     continue
 
-                print(f"[gemini] loi: {e}")
+                print(f"[gemini] loi ({candidate_model}): {e}")
                 break
 
         keys_tried += 1

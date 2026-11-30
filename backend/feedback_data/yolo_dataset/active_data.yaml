@@ -1,5 +1,5 @@
 # Auto-generated Active Learning YOLO Dataset
-path: C:\Users\quang\Desktop\food-clean\backend\feedback_data\yolo_dataset
+path: .
 train: images/train
 val: images/train
 nc: 68

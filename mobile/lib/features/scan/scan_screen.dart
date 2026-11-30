@@ -11,6 +11,7 @@ import '../../auth_http.dart' as http;
 import '../../core/app_colors.dart';
 import '../../core/app_config.dart';
 import '../../core/app_session.dart';
+import '../../core/meal_slot.dart';
 import '../../models/models.dart';
 import '../../services/offline_service.dart' show isNetworkError;
 import '../../services/offline_warnings.dart';
@@ -22,6 +23,7 @@ import '../../widgets/offline_food_picker.dart';
 import '../../widgets/pro_smart_sheets.dart';
 import '../../widgets/food_3d_scanner_sheet.dart';
 import '../community/teach_food_screen.dart';
+import '../explore/food_explorer_hub.dart';
 import '../feedback_dialog.dart';
 
 // ============================================================
@@ -31,6 +33,8 @@ import '../feedback_dialog.dart';
 class ScanScreen extends StatefulWidget {
   final Future<void> Function(MealEntry) onAddMeal;
   final double dailyGoal;
+  final int initialScanMode;
+  final String? initialMealSlot;
 
   // Bao cho FoodScanShell biet ket qua /detect moi nhat, de FloatingHelpButton
   // co ngu canh (mon an + dinh duong vua quet) khi nguoi dung mo chat AI.
@@ -40,8 +44,34 @@ class ScanScreen extends StatefulWidget {
     super.key,
     required this.onAddMeal,
     this.dailyGoal = 2000,
+    this.initialScanMode = 0,
+    this.initialMealSlot,
     this.onScanResult,
   });
+
+  static Future<void> open(
+    BuildContext context, {
+    required Future<void> Function(MealEntry) onAddMeal,
+    double dailyGoal = 2000,
+    int initialScanMode = 0,
+    String? initialMealSlot,
+    ValueChanged<Map<String, dynamic>>? onScanResult,
+  }) {
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.background,
+          body: ScanScreen(
+            onAddMeal: onAddMeal,
+            dailyGoal: dailyGoal,
+            initialScanMode: initialScanMode,
+            initialMealSlot: initialMealSlot,
+            onScanResult: onScanResult,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -109,13 +139,17 @@ class _ScanScreenState extends State<ScanScreen> {
                 size: 16,
                 color: selected ? primary : const Color(0xFF7F8A85),
               ),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? primary : const Color(0xFF7F8A85),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? primary : const Color(0xFF7F8A85),
+                  ),
                 ),
               ),
             ],
@@ -246,8 +280,20 @@ class _ScanScreenState extends State<ScanScreen> {
   // Du lieu ban do the tich & chieu sau 3D (Depth Mesh & Voxel Breakdown).
   Map<String, dynamic>? volume3DData;
 
-  // Cac thanh phan nguoi dung bo tich (khong an hoac khong co tren dia).
+  // Cac thanh phan nguoi dung bo tich / vuot xoa (khong an hoac khong co tren dia).
   final Set<String> excludedIngredients = {};
+
+  // Danh sach thanh phan chi tiet tu backend (name, subtitle, grams, calories, protein_g, fat_g, carbs_g, fiber_g).
+  List<Map<String, dynamic>> serverIngredientItems = [];
+
+  // Ghi de cua nguoi dung khi bam nut ⇆ tren tung thanh phan (doi ten hoac chinh so gram).
+  final Map<String, Map<String, dynamic>> customIngredientOverrides = {};
+
+  // Cac thanh phan phu nguoi dung bam nut "+ Them thanh phan" bo sung vao dia an.
+  final List<Map<String, dynamic>> extraIngredientItems = [];
+
+  // Khung bua an chon san ngay tren thanh tieu de (VD: "Bữa tối · 30/11 ▼") de luu 1 cham.
+  String selectedMealSlot = MealSlot.forTime(DateTime.now());
 
   // He so dieu chinh khau phan cho tung mon YOLO nhan dien tren mam com.
   List<double> detectionScales = [];
@@ -261,6 +307,10 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   void initState() {
     super.initState();
+    scanMode = widget.initialScanMode.clamp(0, 2);
+    if (widget.initialMealSlot != null && widget.initialMealSlot!.isNotEmpty) {
+      selectedMealSlot = widget.initialMealSlot!;
+    }
     OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
   }
 
@@ -274,6 +324,47 @@ class _ScanScreenState extends State<ScanScreen> {
     if (meal != null) {
       await widget.onAddMeal(meal);
     }
+  }
+
+  /// Mo man hinh chi tiet dinh duong cua 1 thanh phan (giong ung dung tham
+  /// khao): donut macro, tieu hao bang the thao, o nhap khau phan + don vi.
+  /// Bam nut o day = cap nhat so gram cua thanh phan do trong dia an.
+  Future<void> _openIngredientDetail(Map<String, dynamic> comp) async {
+    final key = '${comp['key'] ?? comp['name']}';
+    final g = math.max(1, ((comp['grams'] as num?)?.toDouble() ?? 100).round());
+    final per = 100.0 / g;
+    double perHundred(String k) =>
+        (((comp[k] as num?)?.toDouble() ?? 0) * per);
+    final item = ExplorerFoodItem(
+      id: 'scan_$key',
+      title: '${comp['name']}',
+      category: 'food',
+      baseGrams: 100,
+      calories: perHundred('calories'),
+      proteinG: perHundred('protein_g'),
+      fatG: perHundred('fat_g'),
+      carbsG: perHundred('carbs_g'),
+    );
+    await showFoodNutritionDetailSheet(
+      context,
+      item: item,
+      initialMealSlot: selectedMealSlot,
+      userWeightKg: 65,
+      onAddMeal: (entry) async {
+        if (!mounted) return;
+        setState(() {
+          customIngredientOverrides[key] = {
+            'name': '${comp['name']}',
+            'subtitle': '${comp['subtitle'] ?? ''}',
+            'grams': entry.portionG,
+            'calories': entry.calories.round(),
+            'protein_g': entry.proteinG,
+            'fat_g': entry.fatG,
+            'carbs_g': entry.carbsG,
+          };
+        });
+      },
+    );
   }
 
   Widget _warningTile(Map<String, String> w) {
@@ -396,6 +487,9 @@ class _ScanScreenState extends State<ScanScreen> {
       communityMatch = null;
       volume3DData = null;
       excludedIngredients.clear();
+      serverIngredientItems = [];
+      customIngredientOverrides.clear();
+      extraIngredientItems.clear();
     });
   }
 
@@ -427,6 +521,11 @@ class _ScanScreenState extends State<ScanScreen> {
 
       diseaseBreakdown = [];
       communityMatch = null;
+      excludedIngredients.clear();
+      serverIngredientItems = [];
+      customIngredientOverrides.clear();
+      extraIngredientItems.clear();
+      selectedMealSlot = MealSlot.forTime(DateTime.now());
     });
 
     try {
@@ -478,6 +577,14 @@ class _ScanScreenState extends State<ScanScreen> {
 
         ingredients = rawIngredients is List
             ? rawIngredients.map((e) => e.toString()).toList()
+            : [];
+
+        final rawItemized = data['ingredient_items'];
+        serverIngredientItems = rawItemized is List
+            ? rawItemized
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
             : [];
 
         nutritionSource = (data['nutrition_source'] as String?) ?? 'yolo';
@@ -608,10 +715,12 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   // Dinh duong tong nhan voi so "phan an", co to/dia, cac tuy chon cach an
-  // thuc te va tru di cac thanh phan nguoi dung bo tich.
+  // thuc te va tru di cac thanh phan nguoi dung bo tich / sua gram / them mon phu.
   TotalNutrition get scaledTotal {
     final base = _baseScaledTotal;
-    if (excludedIngredients.isEmpty) {
+    if (excludedIngredients.isEmpty &&
+        customIngredientOverrides.isEmpty &&
+        extraIngredientItems.isEmpty) {
       return base;
     }
     final comps = ingredientNutritionBreakdown;
@@ -808,79 +917,219 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   // Phan bo dinh duong chi tiet cho tung thanh phan trong mon an (cong lai
-  // khop 100% voi _baseScaledTotal va tong so gram hien tai).
+  // khop 100% voi _baseScaledTotal va tong so gram hien tai, ho tro sua gram ⇆ va them +).
   List<Map<String, dynamic>> get ingredientNutritionBreakdown {
-    final items = effectiveIngredients;
-    if (items.isEmpty) return const [];
     final total = _baseScaledTotal;
-    final baseGrams = estimatedWeightG > 0 ? estimatedWeightG : 250;
-    final totalGrams = (baseGrams * servings * portionSizeFactor).round();
+    final scaleFactor = servings.toDouble() * portionSizeFactor;
+    final baseGrams = estimatedWeightG > 0 ? estimatedWeightG : 350;
+    final totalGrams = (baseGrams * scaleFactor).round();
 
-    // Gan trong so (gram, calo, dam, beo, carb) theo ban chat tung nguyen lieu
-    final weights = <Map<String, double>>[];
-    for (final raw in items) {
-      final s = raw.toLowerCase();
-      if (s.contains('cơm') ||
-          s.contains('bún') ||
-          s.contains('phở') ||
-          s.contains('mì') ||
-          s.contains('hủ tiếu') ||
-          s.contains('bánh tráng') ||
-          s.contains('vỏ bánh') ||
-          s.contains('tinh bột')) {
-        weights.add({'g': 0.42, 'cal': 0.36, 'p': 0.14, 'f': 0.08, 'c': 0.76});
-      } else if (s.contains('sườn') ||
-          s.contains('thịt') ||
-          s.contains('bò') ||
-          s.contains('gà') ||
-          s.contains('tôm') ||
-          s.contains('cá') ||
-          s.contains('đạm')) {
-        weights.add({'g': 0.24, 'cal': 0.30, 'p': 0.52, 'f': 0.36, 'c': 0.04});
-      } else if (s.contains('trứng') ||
-          s.contains('chả') ||
-          s.contains('đậu hũ') ||
-          s.contains('pate')) {
-        weights.add({'g': 0.14, 'cal': 0.16, 'p': 0.22, 'f': 0.24, 'c': 0.05});
-      } else if (s.contains('bì') ||
-          s.contains('mỡ') ||
-          s.contains('sốt') ||
-          s.contains('đậu phộng')) {
-        weights.add({'g': 0.08, 'cal': 0.12, 'p': 0.08, 'f': 0.26, 'c': 0.05});
-      } else if (s.contains('rau') ||
-          s.contains('dưa') ||
-          s.contains('đồ chua') ||
-          s.contains('giá') ||
-          s.contains('hành')) {
-        weights.add({'g': 0.10, 'cal': 0.04, 'p': 0.03, 'f': 0.02, 'c': 0.07});
-      } else {
-        weights.add({'g': 0.12, 'cal': 0.10, 'p': 0.10, 'f': 0.10, 'c': 0.10});
+    List<Map<String, dynamic>> baseList = [];
+
+    if (serverIngredientItems.isNotEmpty) {
+      final rawCalSum = serverIngredientItems.fold<double>(
+        0.0,
+        (acc, e) => acc + ((e['calories'] as num?)?.toDouble() ?? 0.0),
+      );
+      final calRatio = rawCalSum > 0 ? (total.calories / rawCalSum) : scaleFactor;
+      for (final item in serverIngredientItems) {
+        final origName = '${item['name'] ?? 'Thành phần'}';
+        final baseG = math.max(
+          5,
+          (((item['grams'] as num?)?.toDouble() ?? 40.0) * scaleFactor).round(),
+        );
+        final baseCal = math.max(
+          2,
+          (((item['calories'] as num?)?.toDouble() ?? 30.0) * calRatio).round(),
+        );
+        final baseP = double.parse(
+          (((item['protein_g'] as num?)?.toDouble() ?? 1.0) * calRatio)
+              .toStringAsFixed(1),
+        );
+        final baseF = double.parse(
+          (((item['fat_g'] as num?)?.toDouble() ?? 0.5) * calRatio)
+              .toStringAsFixed(1),
+        );
+        final baseC = double.parse(
+          (((item['carbs_g'] as num?)?.toDouble() ?? 3.0) * calRatio)
+              .toStringAsFixed(1),
+        );
+        baseList.add({
+          'key': origName,
+          'name': origName,
+          'subtitle': '${item['subtitle'] ?? ''}'.trim(),
+          'grams': baseG,
+          'calories': baseCal,
+          'protein_g': baseP,
+          'fat_g': baseF,
+          'carbs_g': baseC,
+        });
+      }
+    } else {
+      final items = effectiveIngredients;
+      if (items.isEmpty && extraIngredientItems.isEmpty) return const [];
+
+      final weights = <Map<String, dynamic>>[];
+      for (final raw in items) {
+        final s = raw.toLowerCase();
+        if (s.contains('cơm') ||
+            s.contains('bún') ||
+            s.contains('phở') ||
+            s.contains('mì') ||
+            s.contains('hủ tiếu') ||
+            s.contains('bánh tráng') ||
+            s.contains('vỏ bánh') ||
+            s.contains('tinh bột')) {
+          weights.add({
+            'g': 0.42,
+            'cal': 0.36,
+            'p': 0.14,
+            'f': 0.08,
+            'c': 0.76,
+            'sub': 'Tinh bột chính',
+          });
+        } else if (s.contains('sườn') ||
+            s.contains('thịt') ||
+            s.contains('bò') ||
+            s.contains('gà') ||
+            s.contains('tôm') ||
+            s.contains('cá') ||
+            s.contains('đạm')) {
+          weights.add({
+            'g': 0.24,
+            'cal': 0.30,
+            'p': 0.52,
+            'f': 0.36,
+            'c': 0.04,
+            'sub': 'Nguồn đạm chính, chế biến chín',
+          });
+        } else if (s.contains('trứng') ||
+            s.contains('chả') ||
+            s.contains('đậu hũ') ||
+            s.contains('pate')) {
+          weights.add({
+            'g': 0.14,
+            'cal': 0.16,
+            'p': 0.22,
+            'f': 0.24,
+            'c': 0.05,
+            'sub': 'Đạm & chất béo phụ',
+          });
+        } else if (s.contains('bì') ||
+            s.contains('mỡ') ||
+            s.contains('sốt') ||
+            s.contains('đậu phộng')) {
+          weights.add({
+            'g': 0.08,
+            'cal': 0.12,
+            'p': 0.08,
+            'f': 0.26,
+            'c': 0.05,
+            'sub': 'Bì thính / gia vị béo',
+          });
+        } else if (s.contains('rau') ||
+            s.contains('dưa') ||
+            s.contains('đồ chua') ||
+            s.contains('giá') ||
+            s.contains('hành')) {
+          weights.add({
+            'g': 0.10,
+            'cal': 0.04,
+            'p': 0.03,
+            'f': 0.02,
+            'c': 0.07,
+            'sub': s.contains('đồ chua')
+                ? 'Cà rốt, củ cải, giấm, đường, muối'
+                : 'Rau củ & chất xơ tươi',
+          });
+        } else {
+          weights.add({
+            'g': 0.12,
+            'cal': 0.10,
+            'p': 0.10,
+            'f': 0.10,
+            'c': 0.10,
+            'sub': 'Thành phần đi kèm',
+          });
+        }
+      }
+
+      double sumKey(String k) =>
+          weights.fold(0.0, (acc, e) => acc + ((e[k] as num?)?.toDouble() ?? 0.1));
+
+      final sumG = math.max(sumKey('g'), 0.01);
+      final sumCal = math.max(sumKey('cal'), 0.01);
+      final sumP = math.max(sumKey('p'), 0.01);
+      final sumF = math.max(sumKey('f'), 0.01);
+      final sumC = math.max(sumKey('c'), 0.01);
+
+      for (int i = 0; i < items.length; i++) {
+        final w = weights[i];
+        baseList.add({
+          'key': items[i],
+          'name': items[i],
+          'subtitle': '${w['sub'] ?? ''}',
+          'grams': math.max(5, (totalGrams * ((w['g'] as double) / sumG)).round()),
+          'calories':
+              math.max(5, (total.calories * ((w['cal'] as double) / sumCal)).round()),
+          'protein_g': double.parse(
+            (total.proteinG * ((w['p'] as double) / sumP)).toStringAsFixed(1),
+          ),
+          'fat_g': double.parse(
+            (total.fatG * ((w['f'] as double) / sumF)).toStringAsFixed(1),
+          ),
+          'carbs_g': double.parse(
+            (total.carbsG * ((w['c'] as double) / sumC)).toStringAsFixed(1),
+          ),
+        });
       }
     }
 
-    double sumKey(String k) =>
-        weights.fold(0.0, (acc, e) => acc + (e[k] ?? 0.1));
+    // Ap dung ghi de cua nguoi dung (khi bam nut ⇆ sua gram hoac doi mon)
+    final result = <Map<String, dynamic>>[];
+    for (final item in baseList) {
+      final key = '${item['key']}';
+      final override = customIngredientOverrides[key];
+      if (override != null) {
+        final origG = math.max((item['grams'] as num).toDouble(), 1.0);
+        final newG = ((override['grams'] as num?)?.toDouble() ?? origG).round();
+        final ratio = (override['cal_per_g'] != null)
+            ? 1.0
+            : (newG / origG);
+        final customCal = override['calories'] != null
+            ? (override['calories'] as num).round()
+            : math.max(1, ((item['calories'] as num).toDouble() * ratio).round());
+        result.add({
+          ...item,
+          'name': '${override['name'] ?? item['name']}',
+          'subtitle': '${override['subtitle'] ?? item['subtitle']}',
+          'grams': newG,
+          'calories': customCal,
+          'protein_g': double.parse(
+            (((override['protein_g'] ?? item['protein_g']) as num).toDouble() *
+                    (override['protein_g'] != null ? 1.0 : ratio))
+                .toStringAsFixed(1),
+          ),
+          'fat_g': double.parse(
+            (((override['fat_g'] ?? item['fat_g']) as num).toDouble() *
+                    (override['fat_g'] != null ? 1.0 : ratio))
+                .toStringAsFixed(1),
+          ),
+          'carbs_g': double.parse(
+            (((override['carbs_g'] ?? item['carbs_g']) as num).toDouble() *
+                    (override['carbs_g'] != null ? 1.0 : ratio))
+                .toStringAsFixed(1),
+          ),
+        });
+      } else {
+        result.add(item);
+      }
+    }
 
-    final sumG = math.max(sumKey('g'), 0.01);
-    final sumCal = math.max(sumKey('cal'), 0.01);
-    final sumP = math.max(sumKey('p'), 0.01);
-    final sumF = math.max(sumKey('f'), 0.01);
-    final sumC = math.max(sumKey('c'), 0.01);
-
-    return List.generate(items.length, (i) {
-      final w = weights[i];
-      return {
-        'name': items[i],
-        'grams': math.max(5, (totalGrams * (w['g']! / sumG)).round()),
-        'calories': math.max(5, (total.calories * (w['cal']! / sumCal)).round()),
-        'protein_g':
-            double.parse((total.proteinG * (w['p']! / sumP)).toStringAsFixed(1)),
-        'fat_g':
-            double.parse((total.fatG * (w['f']! / sumF)).toStringAsFixed(1)),
-        'carbs_g':
-            double.parse((total.carbsG * (w['c']! / sumC)).toStringAsFixed(1)),
-      };
-    });
+    for (final extra in extraIngredientItems) {
+      result.add(Map<String, dynamic>.from(extra));
+    }
+    return result;
   }
 
   // Loi khuyen can bang dinh duong doi thuong, than thien cho mon vua quet
@@ -919,48 +1168,429 @@ class _ScanScreenState extends State<ScanScreen> {
     return 'Tính theo chuẩn ~$kcalPer100g kcal/100g × khẩu phần ~$currentGrams g · Chỉnh gram ở thanh trượt bên dưới';
   }
 
-  // Them CA mon (theo so "phan an" da chon) vao nhat ky, dung ten + dinh
-  // duong tu Gemini (hoac fallback YOLO) thay vi tung thanh phan rieng le -
-  // vi danh sach "nguyen lieu" gio chi la thong tin tham khao, khong co
-  // du lieu dinh duong rieng cho tung nguyen lieu.
+  String get _shortMealSlotHeaderLabel {
+    final now = DateTime.now();
+    final dm =
+        '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}';
+    final shortSlot = selectedMealSlot
+        .replaceFirst('Bữa sáng', 'Sáng')
+        .replaceFirst('Bữa trưa', 'Trưa')
+        .replaceFirst('Bữa tối', 'Tối')
+        .replaceFirst('Ăn phụ', 'Phụ');
+    return '$shortSlot $dm';
+  }
+
+  Future<void> _showEditIngredientSheet(Map<String, dynamic> comp) async {
+    final key = '${comp['key'] ?? comp['name']}';
+    final currentName = '${comp['name']}';
+    final currentSub = '${comp['subtitle'] ?? ''}';
+    final currentG = ((comp['grams'] as num?)?.toDouble() ?? 50.0).clamp(
+      5.0,
+      600.0,
+    );
+    final currentCal = ((comp['calories'] as num?)?.toDouble() ?? 50.0);
+    final calPerG = currentG > 0 ? (currentCal / currentG) : 1.5;
+
+    final nameCtrl = TextEditingController(text: currentName);
+    double tempGrams = currentG;
+
+    const quickSwaps = [
+      ('Cơm gạo lứt', 'Giàu chất xơ, GI thấp', 1.15, 0.03, 0.01, 0.24),
+      ('Ức gà áp chảo', 'Đạm nạc ít béo', 1.65, 0.31, 0.036, 0.0),
+      ('Trứng gà luộc', 'Không dùng dầu chiên', 1.55, 0.13, 0.11, 0.01),
+      ('Rau luộc thập cẩm', 'Bổ sung chất xơ, ít calo', 0.35, 0.02, 0.003, 0.06),
+      ('Đậu hũ trắng hấp', 'Đạm thực vật thanh đạm', 0.85, 0.09, 0.045, 0.02),
+    ];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final previewCal = (tempGrams * calPerG).round();
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                4,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: primaryLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.swap_horiz_rounded,
+                          color: primaryDark,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Chỉnh định lượng / Đổi thành phần',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Tên thành phần',
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Khối lượng: ${tempGrams.round()}g',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          color: accent,
+                        ),
+                      ),
+                      Text(
+                        '~$previewCal kcal',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                          color: primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: tempGrams.clamp(5.0, 600.0),
+                    min: 5,
+                    max: 600,
+                    divisions: 119,
+                    activeColor: primary,
+                    onChanged: (v) => setModalState(() => tempGrams = v),
+                  ),
+                  const Text(
+                    'Đổi nhanh sang thành phần lành mạnh hơn:',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: quickSwaps.map((sw) {
+                      return ActionChip(
+                        backgroundColor: const Color(0xFFF0FDF4),
+                        side: const BorderSide(color: Color(0xFFA7F3D0)),
+                        label: Text(
+                          '⇆ ${sw.$1}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: primaryDark,
+                          ),
+                        ),
+                        onPressed: () {
+                          final g = tempGrams.round();
+                          setState(() {
+                            customIngredientOverrides[key] = {
+                              'name': sw.$1,
+                              'subtitle': sw.$2,
+                              'grams': g,
+                              'calories': (g * sw.$3).round(),
+                              'protein_g': double.parse(
+                                (g * sw.$4).toStringAsFixed(1),
+                              ),
+                              'fat_g': double.parse(
+                                (g * sw.$5).toStringAsFixed(1),
+                              ),
+                              'carbs_g': double.parse(
+                                (g * sw.$6).toStringAsFixed(1),
+                              ),
+                              'cal_per_g': sw.$3,
+                            };
+                          });
+                          Navigator.pop(ctx);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          customIngredientOverrides[key] = {
+                            'name': nameCtrl.text.trim().isNotEmpty
+                                ? nameCtrl.text.trim()
+                                : currentName,
+                            'subtitle': currentSub,
+                            'grams': tempGrams.round(),
+                          };
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text(
+                        'Lưu thay đổi thành phần',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showAddExtraIngredientSheet() async {
+    final nameCtrl = TextEditingController();
+    final gramCtrl = TextEditingController(text: '100');
+    final calCtrl = TextEditingController(text: '120');
+
+    const presets = [
+      ('Canh rau ngót / cải', 'Nước canh thanh mát', 150, 35, 2.2, 0.8, 4.5),
+      ('Cơm trắng thêm', 'Gạo tẻ nấu chín', 100, 130, 2.7, 0.3, 28.2),
+      ('Trứng gà ốp la', 'Chiên vừa dầu', 50, 95, 6.2, 7.0, 0.5),
+      ('Đồ chua & dưa leo thêm', 'Giàu chất xơ, giảm ngấy', 50, 18, 0.4, 0.1, 3.8),
+      ('Chả lụa / nem nướng', 'Ăn kèm', 50, 115, 9.5, 7.5, 2.0),
+      ('Trà đá / Nước lọc', 'Không đường', 250, 0, 0.0, 0.0, 0.0),
+    ];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            4,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '+ Thêm thành phần vào đĩa ăn',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Chọn nhanh món ăn kèm hoặc tự nhập định lượng:',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: presets.map((p) {
+                  return ActionChip(
+                    backgroundColor: const Color(0xFFECFDF5),
+                    side: const BorderSide(color: Color(0xFFA7F3D0)),
+                    label: Text(
+                      '+ ${p.$1} (${p.$3}g · ${p.$4}kcal)',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryDark,
+                      ),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        extraIngredientItems.add({
+                          'key': '${p.$1}_${DateTime.now().millisecondsSinceEpoch}',
+                          'name': p.$1,
+                          'subtitle': p.$2,
+                          'grams': p.$3,
+                          'calories': p.$4,
+                          'protein_g': p.$5,
+                          'fat_g': p.$6,
+                          'carbs_g': p.$7,
+                        });
+                      });
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Tên thành phần tự nhập',
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: gramCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Số gram (g)',
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: calCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Calo (kcal)',
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () {
+                    final nm = nameCtrl.text.trim();
+                    if (nm.isEmpty) return;
+                    final g = int.tryParse(gramCtrl.text.trim()) ?? 100;
+                    final cal = int.tryParse(calCtrl.text.trim()) ?? 100;
+                    setState(() {
+                      extraIngredientItems.add({
+                        'key': '${nm}_${DateTime.now().millisecondsSinceEpoch}',
+                        'name': nm,
+                        'subtitle': 'Thành phần bổ sung',
+                        'grams': g,
+                        'calories': cal,
+                        'protein_g': double.parse((cal * 0.05).toStringAsFixed(1)),
+                        'fat_g': double.parse((cal * 0.03).toStringAsFixed(1)),
+                        'carbs_g': double.parse((cal * 0.12).toStringAsFixed(1)),
+                      });
+                    });
+                    Navigator.pop(ctx);
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text(
+                    'Thêm vào danh sách thành phần',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // Them CA mon (theo bua da chon tren thanh tieu de Tối 30/11 ▼) vao nhat ky
+  // kem danh sach tung thanh phan con de Xem chi tiet bua an tren Trang chu.
   Future<void> addWholeDishToMeal() async {
     if (totalNutrition == null) {
       return;
     }
 
-    final meal = await pickMealSlot(context);
-
-    if (meal == null) {
-      return;
-    }
+    final meal = selectedMealSlot.isNotEmpty
+        ? selectedMealSlot
+        : MealSlot.forTime(DateTime.now());
 
     final nutrition = scaledTotal;
 
-    // Uu tien khoi luong uoc tinh tu Gemini/YOLO (estimatedWeightG), fallback 350g.
+    final activeComponents = ingredientNutritionBreakdown
+        .where((c) => !excludedIngredients.contains('${c['name']}'))
+        .map((c) => Map<String, dynamic>.from(c))
+        .toList();
+
+    final sumCompGrams = activeComponents.fold<int>(
+      0,
+      (acc, c) => acc + ((c['grams'] as num?)?.toInt() ?? 0),
+    );
+
     final estimatedGramsPerServing =
         estimatedWeightG > 0 ? estimatedWeightG : 350;
-    final adjustedGrams =
-        (estimatedGramsPerServing * servings * portionSizeFactor).round();
+    final adjustedGrams = sumCompGrams > 0
+        ? sumCompGrams
+        : (estimatedGramsPerServing * servings * portionSizeFactor).round();
 
     await widget.onAddMeal(
       MealEntry(
         name: mainDishDisplayName.isNotEmpty ? mainDishDisplayName : 'Món ăn',
-
         mealType: meal,
-
         time: DateTime.now(),
-
         portionG: adjustedGrams,
-
         calories: nutrition.calories,
-
         proteinG: nutrition.proteinG,
-
         fatG: nutrition.fatG,
-
         carbsG: nutrition.carbsG,
-
         thumb: MealEntry.makeThumbnailBase64(selectedImageBytes),
+        components: activeComponents,
       ),
     );
   }
@@ -980,6 +1610,19 @@ class _ScanScreenState extends State<ScanScreen> {
 
                   child: Row(
                     children: [
+                      if (Navigator.of(context).canPop()) ...[
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Quay lại',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            size: 19,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Container(
                         width: 44,
                         height: 44,
@@ -1010,7 +1653,7 @@ class _ScanScreenState extends State<ScanScreen> {
                               ),
                             ),
                             const Text(
-                              'Chụp món ăn, nhãn bao bì hoặc mã vạch để xem dinh dưỡng 🥗',
+                              'Chụp món ăn, nhãn bao bì hoặc mã vạch 🥗',
                               style: TextStyle(
                                 color: Color(0xFF047857),
                                 fontSize: 11.5,
@@ -1018,6 +1661,79 @@ class _ScanScreenState extends State<ScanScreen> {
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Chọn bữa ăn sẽ lưu',
+                        onSelected: (v) => setState(() => selectedMealSlot = v),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        itemBuilder: (_) => MealSlot.all
+                            .map(
+                              (slot) => PopupMenuItem<String>(
+                                value: slot,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      slot == selectedMealSlot
+                                          ? Icons.radio_button_checked_rounded
+                                          : Icons.radio_button_off_rounded,
+                                      size: 16,
+                                      color: slot == selectedMealSlot
+                                          ? primary
+                                          : const Color(0xFF94A3B8),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      slot,
+                                      style: TextStyle(
+                                        fontWeight: slot == selectedMealSlot
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _shortMealSlotHeaderLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(
+                                Icons.arrow_drop_down_rounded,
+                                color: Color(0xFF34D399),
+                                size: 18,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -1275,6 +1991,78 @@ class _ScanScreenState extends State<ScanScreen> {
                         NutritionSummary(
                           nutrition: scaledTotal,
                           calculationHint: calorieCalculationHint,
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              final nut = scaledTotal;
+                              final activeComps = ingredientNutritionBreakdown
+                                  .where(
+                                    (c) => !excludedIngredients.contains(
+                                      '${c['name']}',
+                                    ),
+                                  )
+                                  .map(
+                                    (c) => {
+                                      'name': '${c['name']}',
+                                      'amount': '${c['grams']}g',
+                                      'kcal': c['calories'],
+                                    },
+                                  )
+                                  .toList();
+                              final g =
+                                  ((estimatedWeightG > 0
+                                              ? estimatedWeightG
+                                              : 350) *
+                                          servings *
+                                          portionSizeFactor)
+                                      .round();
+                              showFoodNutritionDetailSheet(
+                                context,
+                                item: ExplorerFoodItem(
+                                  id: 'scanned_dish',
+                                  title: mainDishDisplayName.isNotEmpty
+                                      ? mainDishDisplayName
+                                      : 'Món ăn vừa quét',
+                                  category: 'food',
+                                  classId: mainDishIndex != null
+                                      ? detections[mainDishIndex!].classId
+                                      : null,
+                                  baseGrams: g,
+                                  calories: nut.calories,
+                                  proteinG: nut.proteinG,
+                                  fatG: nut.fatG,
+                                  carbsG: nut.carbsG,
+                                  ingredients: activeComps,
+                                ),
+                                initialMealSlot: selectedMealSlot,
+                                userWeightKg: 65.0,
+                                onAddMeal: widget.onAddMeal,
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primaryDark,
+                              backgroundColor: const Color(0xFFECFDF5),
+                              side: const BorderSide(color: Color(0xFF6EE7B7)),
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.directions_run_rounded,
+                              size: 18,
+                            ),
+                            label: Text(
+                              'Xem đầy đủ Vi chất & 5 môn tiêu hao ${scaledTotal.calories.round()} Kcal →',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Container(
@@ -1685,7 +2473,7 @@ class _ScanScreenState extends State<ScanScreen> {
                 ),
 
               // Danh sach & phan tich dinh duong chi tiet tung thanh phan trong mon an
-              if (effectiveIngredients.isNotEmpty)
+              if (ingredientNutritionBreakdown.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -1693,7 +2481,7 @@ class _ScanScreenState extends State<ScanScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: const Color(0xFFE2E8F0),
                           width: 1.2,
@@ -1722,7 +2510,7 @@ class _ScanScreenState extends State<ScanScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Chi tiết từng thành phần trong món',
+                                      'Chi tiết từng thành phần trên đĩa',
                                       style: TextStyle(
                                         color: accent,
                                         fontWeight: FontWeight.w900,
@@ -1730,138 +2518,306 @@ class _ScanScreenState extends State<ScanScreen> {
                                       ),
                                     ),
                                     Text(
-                                      'Bấm vào từng thành phần để bật/tắt nếu trên đĩa không có hoặc bạn không ăn',
+                                      'Vuốt sang trái để xóa · Bấm ⇆ để sửa gram hoặc đổi món',
                                       style: TextStyle(
                                         color: Color(0xFF64748B),
                                         fontSize: 11,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w700,
+                                        fontStyle: FontStyle.italic,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              if (excludedIngredients.isNotEmpty)
+                                TextButton.icon(
+                                  onPressed: () => setState(
+                                    () => excludedIngredients.clear(),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.undo_rounded,
+                                    size: 14,
+                                  ),
+                                  label: Text(
+                                    'Khôi phục (${excludedIngredients.length})',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: effectiveIngredients
-                                .map((item) => IngredientChip(label: item))
-                                .toList(),
-                          ),
-                          const SizedBox(height: 12),
-                          ...ingredientNutritionBreakdown.map((comp) {
-                            final name = '${comp['name']}';
-                            final excluded = excludedIngredients.contains(name);
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () {
-                                  setState(() {
-                                    if (excluded) {
-                                      excludedIngredients.remove(name);
-                                    } else {
-                                      excludedIngredients.add(name);
-                                    }
-                                  });
-                                },
-                                child: AnimatedOpacity(
-                                  duration: const Duration(milliseconds: 160),
-                                  opacity: excluded ? 0.48 : 1.0,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: excluded
-                                          ? const Color(0xFFF1F5F9)
-                                          : const Color(0xFFF8FAFC),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: excluded
-                                            ? const Color(0xFFCBD5E1)
-                                            : const Color(0xFFE2E8F0),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          excluded
-                                              ? Icons.remove_circle_outline_rounded
-                                              : Icons.check_circle_rounded,
-                                          size: 17,
-                                          color: excluded
-                                              ? const Color(0xFF94A3B8)
-                                              : primary,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                name,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 13,
-                                                  color: accent,
-                                                  decoration: excluded
-                                                      ? TextDecoration
-                                                            .lineThrough
-                                                      : null,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                excluded
-                                                    ? 'Đã bỏ chọn (không tính vào tổng calo)'
-                                                    : 'Đạm ${comp['protein_g']}g · Béo ${comp['fat_g']}g · Carb ${comp['carbs_g']}g',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFF64748B),
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
+                          ...ingredientNutritionBreakdown
+                              .where(
+                                (comp) => !excludedIngredients.contains(
+                                  '${comp['name']}',
+                                ),
+                              )
+                              .map((comp) {
+                                final name = '${comp['name']}';
+                                final subtitle = '${comp['subtitle'] ?? ''}'.trim();
+                                final grams = comp['grams'];
+                                final kcal = comp['calories'];
+                                final pG = (comp['protein_g'] as num).toDouble();
+                                final fG = (comp['fat_g'] as num).toDouble();
+                                final cG = (comp['carbs_g'] as num).toDouble();
+                                Color dotColor = const Color(0xFF10B981); // Carb/Rau
+                                IconData leadIcon = Icons.rice_bowl_rounded;
+                                if (pG >= cG && pG >= fG) {
+                                  dotColor = const Color(0xFF22C55E);
+                                  leadIcon = Icons.kebab_dining_rounded;
+                                } else if (fG > pG && fG > 5) {
+                                  dotColor = const Color(0xFFF59E0B);
+                                  leadIcon = Icons.egg_alt_rounded;
+                                } else if (cG > 15) {
+                                  dotColor = const Color(0xFFEAB308);
+                                  leadIcon = Icons.rice_bowl_rounded;
+                                } else {
+                                  dotColor = const Color(0xFFEC4899);
+                                  leadIcon = Icons.eco_rounded;
+                                }
+
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Dismissible(
+                                    key: ValueKey('ing_${comp['key'] ?? name}'),
+                                    direction: DismissDirection.endToStart,
+                                    onDismissed: (_) {
+                                      setState(() {
+                                        excludedIngredients.add(name);
+                                      });
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          behavior: SnackBarBehavior.floating,
+                                          duration: const Duration(seconds: 2),
+                                          content: Text(
+                                            'Đã bớt "$name" (-$kcal kcal)',
+                                          ),
+                                          action: SnackBarAction(
+                                            label: 'Hoàn tác',
+                                            onPressed: () {
+                                              if (mounted) {
+                                                setState(() {
+                                                  excludedIngredients.remove(name);
+                                                });
+                                              }
+                                            },
                                           ),
                                         ),
-                                        Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.end,
+                                      );
+                                    },
+                                    background: Container(
+                                      alignment: Alignment.centerRight,
+                                      padding: const EdgeInsets.only(right: 18),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFEF4444),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Xóa món này',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () => _openIngredientDetail(comp),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 11,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF8FAFC),
+                                          borderRadius: BorderRadius.circular(16),
+                                          border: Border.all(
+                                            color: const Color(0xFFE2E8F0),
+                                            width: 1.2,
+                                          ),
+                                        ),
+                                        child: Row(
                                           children: [
-                                            Text(
-                                              excluded
-                                                  ? '0 kcal'
-                                                  : '${comp['calories']} kcal',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w900,
-                                                fontSize: 13,
-                                                color: excluded
-                                                    ? const Color(0xFF94A3B8)
-                                                    : primaryDark,
+                                            Container(
+                                              width: 44,
+                                              height: 44,
+                                              decoration: BoxDecoration(
+                                                color: dotColor.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: dotColor.withValues(
+                                                    alpha: 0.35,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                leadIcon,
+                                                color: dotColor,
+                                                size: 22,
                                               ),
                                             ),
-                                            Text(
-                                              '~${comp['grams']} g',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: Color(0xFF64748B),
+                                            const SizedBox(width: 11),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          name,
+                                                          style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            fontSize: 13.5,
+                                                            color: accent,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      const Icon(
+                                                        Icons.verified_rounded,
+                                                        size: 15,
+                                                        color: Color(0xFF3B82F6),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  if (subtitle.isNotEmpty) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      subtitle,
+                                                      style: const TextStyle(
+                                                        fontSize: 11,
+                                                        color: Color(0xFF64748B),
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                  const SizedBox(height: 4),
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        width: 8,
+                                                        height: 8,
+                                                        decoration: BoxDecoration(
+                                                          color: dotColor,
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        '${grams}g, ${kcal}kcal',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: Color(
+                                                            0xFF334155,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Flexible(
+                                                        child: Text(
+                                                          '(Đạm ${pG}g · Béo ${fG}g · Carb ${cG}g)',
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: const TextStyle(
+                                                            fontSize: 10.5,
+                                                            color: Color(
+                                                              0xFF64748B,
+                                                            ),
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            InkWell(
+                                              onTap: () =>
+                                                  _showEditIngredientSheet(comp),
+                                              borderRadius: BorderRadius.circular(
+                                                999,
+                                              ),
+                                              child: Container(
+                                                width: 34,
+                                                height: 34,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: const Color(
+                                                      0xFFCBD5E1,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.swap_horiz_rounded,
+                                                  size: 18,
+                                                  color: Color(0xFF475569),
+                                                ),
                                               ),
                                             ),
                                           ],
                                         ),
-                                      ],
+                                      ),
                                     ),
                                   ),
+                                );
+                              }),
+                          const SizedBox(height: 4),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _showAddExtraIngredientSheet,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: primaryDark,
+                                backgroundColor: const Color(0xFFF0FDF4),
+                                side: const BorderSide(
+                                  color: Color(0xFF86EFAC),
+                                  width: 1.2,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
                                 ),
                               ),
-                            );
-                          }),
+                              icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                              label: const Text(
+                                '+ Thêm thành phần vào đĩa (Canh, cơm thêm, nước uống...)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -2018,10 +2974,10 @@ class _ScanScreenState extends State<ScanScreen> {
 
                         icon: const Icon(Icons.add_rounded),
 
-                        label: const Text(
-                          'Thêm vào bữa',
+                        label: Text(
+                          'Thêm vào nhật ký ($_shortMealSlotHeaderLabel)',
 
-                          style: TextStyle(fontWeight: FontWeight.w800),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
 
                         style: FilledButton.styleFrom(
@@ -2470,8 +3426,31 @@ class NutritionSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final carbCal = math.max(0.0, nutrition.carbsG * 4.0);
+    final proCal = math.max(0.0, nutrition.proteinG * 4.0);
+    final fatCal = math.max(0.0, nutrition.fatG * 9.0);
+    final totalMacroCal = math.max(carbCal + proCal + fatCal, 1.0);
+
+    final carbPct = ((carbCal / totalMacroCal) * 100).round();
+    final proPct = ((proCal / totalMacroCal) * 100).round();
+    final fatPct = math.max(0, 100 - carbPct - proPct);
+
+    // Danh gia Diem suc khoe (Tốt / Bình thường / Cần hạn chế)
+    String healthStatus = 'Cân bằng tốt';
+    Color healthColor = const Color(0xFF059669);
+    Color healthBg = const Color(0xFFECFDF5);
+    if (fatPct > 40 || nutrition.calories > 900) {
+      healthStatus = 'Bình thường (Năng lượng cao)';
+      healthColor = const Color(0xFFB45309);
+      healthBg = const Color(0xFFFFFBEB);
+    } else if (proPct >= 22 && fatPct <= 32) {
+      healthStatus = 'Tốt · Giàu đạm cân đối';
+      healthColor = const Color(0xFF047857);
+      healthBg = const Color(0xFFECFDF5);
+    }
+
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -2489,30 +3468,12 @@ class NutritionSummary extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1F2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.local_fire_department_rounded, color: Color(0xFFF43F5E), size: 22),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                nutrition.calories.toStringAsFixed(0),
-                style: GoogleFonts.plusJakartaSans(
+              const Text(
+                'Kết quả phân tích:',
+                style: TextStyle(
                   color: accent,
                   fontWeight: FontWeight.w900,
-                  fontSize: 28,
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Text(
-                'kcal',
-                style: TextStyle(
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
+                  fontSize: 15,
                 ),
               ),
               const Spacer(),
@@ -2523,18 +3484,122 @@ class NutritionSummary extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Text(
-                  'Tổng năng lượng',
+                  'Tỷ lệ Năng lượng Macro',
                   style: TextStyle(
                     color: primaryDark,
                     fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          // Vong tron Donut 3 mau (Carbs / Protein / Fat) + % nang luong
+          Row(
+            children: [
+              SizedBox(
+                width: 108,
+                height: 108,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(108, 108),
+                      painter: _MacroDonutPainter(
+                        carbRatio: carbCal / totalMacroCal,
+                        proteinRatio: proCal / totalMacroCal,
+                        fatRatio: fatCal / totalMacroCal,
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          nutrition.calories.toStringAsFixed(0),
+                          style: GoogleFonts.plusJakartaSans(
+                            color: accent,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 23,
+                            height: 1.05,
+                          ),
+                        ),
+                        const Text(
+                          'Kcal',
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  children: [
+                    _MacroPctRow(
+                      color: const Color(0xFF10B981),
+                      label: 'Carbs:',
+                      grams: '${nutrition.carbsG.toStringAsFixed(0)}g',
+                      pct: '$carbPct%',
+                    ),
+                    const SizedBox(height: 10),
+                    _MacroPctRow(
+                      color: const Color(0xFFEF4444),
+                      label: 'Protein:',
+                      grams: '${nutrition.proteinG.toStringAsFixed(0)}g',
+                      pct: '$proPct%',
+                    ),
+                    const SizedBox(height: 10),
+                    _MacroPctRow(
+                      color: const Color(0xFFF59E0B),
+                      label: 'Fat:',
+                      grams: '${nutrition.fatG.toStringAsFixed(0)}g',
+                      pct: '$fatPct%',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: healthBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: healthColor.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 16, color: healthColor),
+                const SizedBox(width: 8),
+                const Text(
+                  'Điểm sức khỏe',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  healthStatus,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w900,
+                    color: healthColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
           if (calculationHint != null && calculationHint!.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -2565,37 +3630,120 @@ class NutritionSummary extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              SummaryMacro(
-                title: 'Đạm',
-                value: nutrition.proteinG,
-                color: const Color(0xFF6366F1),
-                bgColor: const Color(0xFFEEF2FF),
-              ),
-              const SizedBox(width: 8),
-              SummaryMacro(
-                title: 'Béo',
-                value: nutrition.fatG,
-                color: const Color(0xFFF59E0B),
-                bgColor: const Color(0xFFFFFBEB),
-              ),
-              const SizedBox(width: 8),
-              SummaryMacro(
-                title: 'Carb',
-                value: nutrition.carbsG,
-                color: const Color(0xFF10B981),
-                bgColor: const Color(0xFFECFDF5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _MealQualityBadgeBar(nutrition: nutrition),
         ],
       ),
     );
   }
+}
+
+class _MacroPctRow extends StatelessWidget {
+  final Color color;
+  final String label;
+  final String grams;
+  final String pct;
+
+  const _MacroPctRow({
+    required this.color,
+    required this.label,
+    required this.grams,
+    required this.pct,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3.5),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 13.5,
+            color: accent,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          grams,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+            color: Color(0xFF64748B),
+          ),
+        ),
+        const Spacer(),
+        Text(
+          pct,
+          style: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 13.5,
+            color: accent,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MacroDonutPainter extends CustomPainter {
+  final double carbRatio;
+  final double proteinRatio;
+  final double fatRatio;
+
+  _MacroDonutPainter({
+    required this.carbRatio,
+    required this.proteinRatio,
+    required this.fatRatio,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - 12) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const strokeW = 11.0;
+
+    final bgPaint = Paint()
+      ..color = const Color(0xFFF1F5F9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW;
+    canvas.drawCircle(center, radius, bgPaint);
+
+    final segments = [
+      (carbRatio, const Color(0xFF10B981)),
+      (proteinRatio, const Color(0xFFEF4444)),
+      (fatRatio, const Color(0xFFF59E0B)),
+    ];
+
+    double startAngle = -math.pi / 2;
+    for (final seg in segments) {
+      final sweep = (seg.$1 * 2 * math.pi).clamp(0.0, 2 * math.pi);
+      if (sweep <= 0.01) continue;
+      final paint = Paint()
+        ..color = seg.$2
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeW
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect, startAngle, sweep, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MacroDonutPainter old) =>
+      old.carbRatio != carbRatio ||
+      old.proteinRatio != proteinRatio ||
+      old.fatRatio != fatRatio;
 }
 
 class _MealQualityBadgeBar extends StatelessWidget {

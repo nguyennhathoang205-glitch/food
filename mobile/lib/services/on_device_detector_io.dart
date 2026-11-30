@@ -57,20 +57,36 @@ class OnDeviceDetector {
     img.Image decoded, {
     required int idOffset,
   }) {
-    final inShape = interp.getInputTensor(0).shape; // [1, H, W, 3]
-    final h = inShape[1];
-    final w = inShape[2];
+    final inShape = interp.getInputTensor(0).shape; // [1, H, W, 3] hoac [1, 3, H, W]
+    final isNchw = inShape.length == 4 && inShape[1] == 3 && inShape[3] != 3;
+    final h = isNchw ? inShape[2] : inShape[1];
+    final w = isNchw ? inShape[3] : inShape[2];
     final resized = img.copyResize(decoded, width: w, height: h);
 
-    final input = List.generate(
-      1,
-      (_) => List.generate(h, (y) {
-        return List.generate(w, (x) {
-          final p = resized.getPixel(x, y);
-          return [p.r / 255.0, p.g / 255.0, p.b / 255.0];
-        });
-      }),
-    );
+    final Object input = isNchw
+        ? List.generate(
+            1,
+            (_) => List.generate(3, (c) {
+              return List.generate(h, (y) {
+                return List.generate(w, (x) {
+                  final p = resized.getPixel(x, y);
+                  final v = c == 0
+                      ? p.r
+                      : (c == 1 ? p.g : p.b);
+                  return v / 255.0;
+                });
+              });
+            }),
+          )
+        : List.generate(
+            1,
+            (_) => List.generate(h, (y) {
+              return List.generate(w, (x) {
+                final p = resized.getPixel(x, y);
+                return [p.r / 255.0, p.g / 255.0, p.b / 255.0];
+              });
+            }),
+          );
 
     final outShape = interp.getOutputTensor(0).shape; // [1, C, N] hoac [1, N, C]
     final output = List.generate(

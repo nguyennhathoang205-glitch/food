@@ -46,7 +46,7 @@ FOODS = [
     dict(id=23, name_en="cha_gio",                 name_vi="Chả giò",                category="món xào/chiên", calories_per_100g=250, protein_g=8,  fat_g=15, carbs_g=20, fiber_g=1),
     dict(id=24, name_en="tra_chanh",               name_vi="Trà chanh",              category="đồ uống",   calories_per_100g=40,  protein_g=0,  fat_g=0,  carbs_g=10, fiber_g=0),
     dict(id=25, name_en="com_trang",               name_vi="Cơm trắng",              category="món chính", calories_per_100g=130, protein_g=2.7,fat_g=0.3,carbs_g=28, fiber_g=0.4),
-    dict(id=26, name_en="com_tam",                 name_vi="Cơm tấm",                category="món chính", calories_per_100g=250, protein_g=12, fat_g=10, carbs_g=30, fiber_g=1),
+    dict(id=26, name_en="com_tam",                 name_vi="Cơm tấm",                category="món chính", calories_per_100g=175, protein_g=10, fat_g=8, carbs_g=15, fiber_g=1),
     dict(id=27, name_en="banh_mi",                 name_vi="Bánh mì",                category="ăn vặt",    calories_per_100g=250, protein_g=9,  fat_g=7,  carbs_g=34, fiber_g=2),
     dict(id=28, name_en="cu_kieu",                 name_vi="Củ kiệu",                category="đồ chua",   calories_per_100g=40,  protein_g=1,  fat_g=0.2,carbs_g=9,  fiber_g=1),
     dict(id=29, name_en="cua_rang_me",             name_vi="Cua rang me",            category="món chính", calories_per_100g=180, protein_g=18, fat_g=8,  carbs_g=10, fiber_g=1),

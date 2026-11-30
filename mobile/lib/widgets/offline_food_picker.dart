@@ -4,6 +4,7 @@ import '../core/app_colors.dart';
 import '../models/models.dart';
 import '../services/offline_service.dart';
 import '../services/offline_warnings.dart';
+import 'food_thumb.dart';
 import 'meal_slot_picker.dart';
 
 /// Man hinh ket qua khi KHONG CO MANG: AI chay tren may goi y mon (da chon san mon
@@ -297,6 +298,7 @@ class _OfflineFoodSheetState extends State<_OfflineFoodSheet> {
                           dense: true,
                           selected: on,
                           selectedTileColor: const Color(0xFFECFDF5),
+                          leading: FoodThumb(classId: f.classId, size: 44),
                           title: Text(
                             f.nameVi,
                             style: const TextStyle(fontWeight: FontWeight.w700),

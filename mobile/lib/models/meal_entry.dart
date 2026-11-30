@@ -20,6 +20,7 @@ class MealEntry {
   final double fatG;
   final double carbsG;
   final String? thumb;
+  final List<Map<String, dynamic>> components;
 
   MealEntry({
     this.id,
@@ -32,6 +33,7 @@ class MealEntry {
     required this.fatG,
     required this.carbsG,
     this.thumb,
+    this.components = const [],
   });
 
   /// Nen anh chup mon an thanh JPEG base64 nho (~8-15KB) de luu kem nhat ky.
@@ -65,6 +67,15 @@ class MealEntry {
     }
 
     final rawThumb = json['thumb'];
+    final rawComps = json['components'];
+    final parsedComps = <Map<String, dynamic>>[];
+    if (rawComps is List) {
+      for (final c in rawComps) {
+        if (c is Map) {
+          parsedComps.add(Map<String, dynamic>.from(c));
+        }
+      }
+    }
     return MealEntry(
       id: (json['id'] as num?)?.toInt(),
       name: json['food_name'] ?? 'Không rõ',
@@ -76,6 +87,7 @@ class MealEntry {
       fatG: (json['fat_g'] as num?)?.toDouble() ?? 0,
       carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0,
       thumb: (rawThumb is String && rawThumb.isNotEmpty) ? rawThumb : null,
+      components: parsedComps,
     );
   }
 

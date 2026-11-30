@@ -93,15 +93,25 @@ class StatisticsScreen extends StatelessWidget {
 
     // Chia cho so ngay CO GHI (dung chung DayStats voi Trang chu), khong
     // chia 7: ngay khong ghi la thieu du lieu, khong phai an 0 kcal.
+    final safeGoal =
+        (profile.dailyGoal.isFinite && profile.dailyGoal > 0)
+        ? profile.dailyGoal
+        : 2000.0;
+    final safeWeight =
+        (profile.weightKg != null &&
+            profile.weightKg!.isFinite &&
+            profile.weightKg! > 0)
+        ? profile.weightKg!
+        : 65.0;
     final average = activeDays == 0 ? 0.0 : weeklyCalories / activeDays;
     final macroTargets = NutritionCalculator.calculateTargetsForMacroBars(
-      goalKcal: profile.dailyGoal,
-      weightKg: profile.weightKg,
+      goalKcal: safeGoal,
+      weightKg: safeWeight,
     );
     final maxCalories = caloriesPerDay.isEmpty
-        ? profile.dailyGoal
+        ? safeGoal
         : caloriesPerDay.reduce(math.max);
-    final chartMaximum = math.max(profile.dailyGoal, maxCalories);
+    final chartMaximum = math.max(safeGoal, maxCalories);
 
     return SafeArea(
       child: Center(
@@ -172,7 +182,7 @@ class StatisticsScreen extends StatelessWidget {
                           Text(
                             activeDays == 0
                                 ? 'Hãy ghi bữa ăn đầu tiên để xem thống kê tuần nhé!'
-                                : 'Đã ghi $activeDays/7 ngày · Mục tiêu ${profile.dailyGoal.toStringAsFixed(0)} kcal/ngày',
+                                : 'Đã ghi $activeDays/7 ngày · Mục tiêu ${safeGoal.toStringAsFixed(0)} kcal/ngày',
                             style: const TextStyle(
                               color: Color(0xFFD1FAE5),
                               fontSize: 11.5,
@@ -224,10 +234,11 @@ class StatisticsScreen extends StatelessWidget {
                         builder: (context, box) {
                           const topPad = 16.0;
                           const bottomPad = 22.0;
-                          final usable = box.maxHeight - topPad - bottomPad;
-                          final ratio = chartMaximum <= 0
+                          final maxH = box.maxHeight.isFinite ? box.maxHeight : 190.0;
+                          final usable = math.max(0.0, maxH - topPad - bottomPad);
+                          final ratio = (!chartMaximum.isFinite || chartMaximum <= 0)
                               ? 0.0
-                              : (profile.dailyGoal / chartMaximum).clamp(
+                              : (safeGoal / chartMaximum).clamp(
                                   0.0,
                                   1.0,
                                 );
@@ -247,7 +258,7 @@ class StatisticsScreen extends StatelessWidget {
                                 right: 0,
                                 top: y - 16,
                                 child: Text(
-                                  'Mục tiêu ${profile.dailyGoal.toStringAsFixed(0)}',
+                                  'Mục tiêu ${safeGoal.toStringAsFixed(0)}',
                                   style: const TextStyle(
                                     color: Color(0xFFB45309),
                                     fontSize: 9,
@@ -264,8 +275,8 @@ class StatisticsScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: List.generate(7, (index) {
                         final value = caloriesPerDay[index];
-                        final double percentage = chartMaximum <= 0
-                            ? 0
+                        final double percentage = (!chartMaximum.isFinite || chartMaximum <= 0 || !value.isFinite)
+                            ? 0.0
                             : (value / chartMaximum).clamp(0.0, 1.0).toDouble();
 
                         return Expanded(
@@ -369,10 +380,10 @@ class StatisticsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               _WeightTrajectoryCard(
-                initialWeightKg: profile.weightKg ?? 65.0,
-                dailyGoal: profile.dailyGoal,
+                initialWeightKg: safeWeight,
+                dailyGoal: safeGoal,
                 avgDailyCalories: activeDays == 0
-                    ? profile.dailyGoal
+                    ? safeGoal
                     : average,
                 onWeightUpdated: (newW) {
                   onSaveProfile?.call(
@@ -381,7 +392,7 @@ class StatisticsScreen extends StatelessWidget {
                       displayName: profile.displayName,
                       heightCm: profile.heightCm,
                       weightKg: newW,
-                      dailyGoal: profile.dailyGoal,
+                      dailyGoal: safeGoal,
                     ),
                   );
                 },
@@ -390,7 +401,7 @@ class StatisticsScreen extends StatelessWidget {
               _WeeklyBadgesCard(
                 activeDays: activeDays,
                 avgCalories: average,
-                dailyGoal: profile.dailyGoal,
+                dailyGoal: safeGoal,
                 weeklyProtein: weeklyProtein,
                 targetProteinG: macroTargets.proteinG,
                 streakDays: DayStats.streak(DayStats.caloriesByDay(entries)),
@@ -415,12 +426,16 @@ class StatisticsScreen extends StatelessWidget {
                           color: primaryDark,
                         ),
                         SizedBox(width: 8),
-                        Text(
-                          'Công cụ Phân tích & Báo cáo AI',
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 14.5,
+                        Expanded(
+                          child: Text(
+                            'Công cụ Phân tích & Báo cáo AI',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14.5,
+                            ),
                           ),
                         ),
                       ],
@@ -453,7 +468,7 @@ class StatisticsScreen extends StatelessWidget {
                                     ),
                                   ),
                                   builder: (_) => WeeklyMealPlanSheet(
-                                    dailyGoal: profile.dailyGoal,
+                                    dailyGoal: safeGoal,
                                     onAddMeal: onAddMeal,
                                   ),
                                 );
@@ -464,6 +479,8 @@ class StatisticsScreen extends StatelessWidget {
                               ),
                               label: const Text(
                                 'Thực đơn 7 ngày',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
@@ -504,6 +521,8 @@ class StatisticsScreen extends StatelessWidget {
                               ),
                               label: const Text(
                                 'So sánh 2 món',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
@@ -549,6 +568,8 @@ class StatisticsScreen extends StatelessWidget {
                               ),
                               label: const Text(
                                 'Báo cáo & CSV',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
@@ -589,6 +610,8 @@ class StatisticsScreen extends StatelessWidget {
                               ),
                               label: const Text(
                                 'Chỉ số mô hình AI',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,

@@ -60,10 +60,18 @@ class NutritionCalculator {
     required int age,
     required Gender gender,
   }) {
-    if (weightKg <= 0 || heightCm <= 0 || age <= 0) return 1500.0;
+    final int safeAge = (age.isFinite && age > 0) ? age : 25;
+    if (!weightKg.isFinite ||
+        !heightCm.isFinite ||
+        weightKg <= 0 ||
+        heightCm <= 0 ||
+        safeAge <= 0) {
+      return 1500.0;
+    }
 
-    final base = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * age);
-    return gender == Gender.male ? (base + 5.0) : (base - 161.0);
+    final base = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * safeAge);
+    final result = gender == Gender.male ? (base + 5.0) : (base - 161.0);
+    return (result.isFinite && result > 500.0) ? result : 1500.0;
   }
 
   /// He so van dong (Activity Multiplier)
@@ -147,15 +155,17 @@ class NutritionCalculator {
     required double goalKcal,
     double? weightKg,
   }) {
-    final weight = (weightKg != null && weightKg > 0) ? weightKg : 65.0;
+    final safeGoal = (goalKcal.isFinite && goalKcal > 0) ? goalKcal : 2000.0;
+    final weight =
+        (weightKg != null && weightKg.isFinite && weightKg > 0) ? weightKg : 65.0;
     final proteinG = (weight * 1.8).clamp(45.0, 220.0);
-    final fatKcal = goalKcal * 0.25;
+    final fatKcal = safeGoal * 0.25;
     final fatG = (fatKcal / 9.0).clamp(30.0, 120.0);
-    final remainingKcal = goalKcal - (proteinG * 4.0) - (fatG * 9.0);
+    final remainingKcal = safeGoal - (proteinG * 4.0) - (fatG * 9.0);
     final carbsG = (remainingKcal / 4.0).clamp(40.0, 500.0);
 
     return MacroTargets(
-      calories: goalKcal.roundToDouble(),
+      calories: safeGoal.roundToDouble(),
       proteinG: proteinG.roundToDouble(),
       fatG: fatG.roundToDouble(),
       carbsG: carbsG.roundToDouble(),

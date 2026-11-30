@@ -211,11 +211,11 @@ def export_feedback_to_yolo(foods_cache: dict) -> dict:
     yaml_path = os.path.join(_YOLO_DATASET_DIR, "active_data.yaml")
     with open(yaml_path, "w", encoding="utf-8") as yf:
         yf.write(
-            f"# Auto-generated Active Learning YOLO Dataset\n"
-            f"path: {_YOLO_DATASET_DIR}\n"
-            f"train: images/train\n"
-            f"val: images/train\n"
-            f"nc: 68\n"
+            "# Auto-generated Active Learning YOLO Dataset\n"
+            "path: .\n"
+            "train: images/train\n"
+            "val: images/train\n"
+            "nc: 68\n"
         )
 
     top_corrections = [

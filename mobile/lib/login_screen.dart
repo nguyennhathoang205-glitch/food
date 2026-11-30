@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
@@ -100,9 +100,13 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
+      final scheme = kIsWeb ? 'web' : 'foodscan';
       final result = await FlutterWebAuth2.authenticate(
-        url: '${widget.baseUrl}/api/auth/google/start?scheme=foodscan',
+        url: '${widget.baseUrl}/api/auth/google/start?scheme=$scheme',
         callbackUrlScheme: 'foodscan',
+        options: FlutterWebAuth2Options(
+          debugOrigin: Uri.tryParse(widget.baseUrl)?.origin,
+        ),
       );
 
       final q = Uri.parse(result).queryParameters;
@@ -495,7 +499,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 14),
 
                       // Dang nhap bang Google (an tren web: dung ban mobile)
-                      if (!kIsWeb) ...[
+                      if (!kIsWeb || kDebugMode) ...[
                         SizedBox(
                           width: double.infinity,
                           height: 50,

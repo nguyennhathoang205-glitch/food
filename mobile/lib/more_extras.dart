@@ -1225,6 +1225,94 @@ class _HealthProfileCardState extends State<HealthProfileCard> {
     }
   }
 
+  Widget _group({
+    required String title,
+    required IconData icon,
+    required Color fg,
+    required Color bg,
+    required Color border,
+    required List<String> items,
+    required void Function(String) onRemove,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: fg),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: TextStyle(
+                color: fg,
+                fontWeight: FontWeight.w900,
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: fg.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${items.length}',
+                style: TextStyle(
+                  color: fg,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: items
+              .map(
+                (e) => Container(
+                  padding: const EdgeInsets.only(left: 12, right: 4),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        e,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: fg,
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => onRemove(e),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 15,
+                            color: fg.withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = profile['allergies'] ?? [];
@@ -1239,158 +1327,151 @@ class _HealthProfileCardState extends State<HealthProfileCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.health_and_safety_rounded, color: _primary),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Hồ sơ sức khỏe (Dị ứng & Bệnh lý)',
-                  style: TextStyle(
-                    color: _ink,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.health_and_safety_rounded,
+                  color: _primaryDark,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Sức khỏe của bạn',
+                      style: TextStyle(
+                        color: _ink,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      empty
+                          ? 'Chưa khai báo'
+                          : '${a.length} dị ứng · ${c.length} bệnh lý',
+                      style: const TextStyle(
+                        color: _muted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               if (!empty)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                PopupMenuButton<String>(
+                  tooltip: 'Tùy chọn',
+                  icon: const Icon(Icons.more_horiz_rounded, color: _muted),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  onPressed: _clearAllHealth,
-                  child: const Text(
-                    'Xóa hết',
-                    style: TextStyle(
-                      color: Color(0xFFDC2626),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11.5,
+                  onSelected: (v) {
+                    if (v == 'clear') _clearAllHealth();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'clear',
+                      child: Text(
+                        'Xóa toàn bộ',
+                        style: TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                onPressed: _edit,
-                icon: const Icon(
-                  Icons.edit_rounded,
-                  size: 14,
-                  color: _primaryDark,
-                ),
-                label: Text(
-                  empty ? 'Thiết lập' : 'Chỉnh sửa',
-                  style: const TextStyle(
-                    color: _primaryDark,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           if (empty)
-            const Text(
-              'Khai báo dị ứng và bệnh lý nền để AI cảnh báo ngay khi bạn quét món ăn, so sánh món hoặc lập thực đơn 7 ngày.',
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.35),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Text(
+                'Khai báo dị ứng và bệnh lý nền để AI cảnh báo ngay khi bạn quét món ăn, so sánh món hoặc lập thực đơn 7 ngày.',
+                style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
+              ),
             )
           else ...[
-            const Text(
-              'Bấm dấu (×) trên từng thẻ để xóa nhanh hoặc bấm "Chỉnh sửa" để thêm mới:',
-              style: TextStyle(color: _muted, fontSize: 11),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ...a.map(
-                  (e) => InputChip(
-                    avatar: const Icon(
-                      Icons.warning_amber_rounded,
-                      size: 16,
-                      color: Color(0xFFD32F2F),
-                    ),
-                    label: Text(
-                      'Dị ứng: $e',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF991B1B),
-                      ),
-                    ),
-                    backgroundColor: const Color(0xFFFEF2F2),
-                    deleteIconColor: const Color(0xFFDC2626),
-                    onDeleted: () => _removeSingleItem(allergy: e),
-                    onPressed: _edit,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-                ...c.map(
-                  (e) => InputChip(
-                    avatar: const Icon(
-                      Icons.monitor_heart_rounded,
-                      size: 16,
-                      color: _primaryDark,
-                    ),
-                    label: Text(
-                      'Bệnh lý: $e',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF065F46),
-                      ),
-                    ),
-                    backgroundColor: const Color(0xFFECFDF5),
-                    deleteIconColor: _primaryDark,
-                    onDeleted: () => _removeSingleItem(condition: e),
-                    onPressed: _edit,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ],
-            ),
+            if (a.isNotEmpty)
+              _group(
+                title: 'Dị ứng',
+                icon: Icons.warning_amber_rounded,
+                fg: const Color(0xFFB91C1C),
+                bg: const Color(0xFFFEF2F2),
+                border: const Color(0xFFFECACA),
+                items: List<String>.from(a),
+                onRemove: (e) => _removeSingleItem(allergy: e),
+              ),
+            if (a.isNotEmpty && c.isNotEmpty) const SizedBox(height: 14),
+            if (c.isNotEmpty)
+              _group(
+                title: 'Bệnh lý nền',
+                icon: Icons.monitor_heart_rounded,
+                fg: const Color(0xFF047857),
+                bg: const Color(0xFFECFDF5),
+                border: const Color(0xFFA7F3D0),
+                items: List<String>.from(c),
+                onRemove: (e) => _removeSingleItem(condition: e),
+              ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFECFDF5),
-                    foregroundColor: _primaryDark,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: _edit,
-                  icon: const Icon(Icons.tune_rounded, size: 17),
-                  label: const Text(
-                    'Chọn Dị ứng & Bệnh',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                  ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _primaryDark,
-                    side: BorderSide(color: _primary.withValues(alpha: 0.45)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: _openMedicalOcr,
-                  icon: const Icon(Icons.document_scanner_rounded, size: 17),
-                  label: const Text(
-                    'Quét Xét Nghiệm OCR',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                  ),
+              onPressed: _edit,
+              icon: Icon(
+                empty ? Icons.add_rounded : Icons.edit_rounded,
+                size: 18,
+              ),
+              label: Text(
+                empty ? 'Khai báo dị ứng & bệnh lý' : 'Thêm / chỉnh sửa',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: _primaryDark,
+                side: BorderSide(color: _primary.withValues(alpha: 0.45)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _openMedicalOcr,
+              icon: const Icon(Icons.document_scanner_rounded, size: 18),
+              label: const Text(
+                'Quét xét nghiệm (OCR)',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+            ),
           ),
         ],
       ),

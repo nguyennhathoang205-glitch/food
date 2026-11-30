@@ -30,12 +30,15 @@ class UserProfile {
   }
 
   factory UserProfile.fromJson(Map<String, dynamic> json, [String? defaultKey]) {
+    final rawH = (json['height_cm'] as num?)?.toDouble();
+    final rawW = (json['weight_kg'] as num?)?.toDouble();
+    final rawG = (json['daily_goal'] as num?)?.toDouble();
     return UserProfile(
       userKey: json['user_key'] ?? defaultKey ?? AppSession.currentUserKey,
       displayName: json['display_name'] ?? 'Người dùng Food Scan',
-      heightCm: (json['height_cm'] as num?)?.toDouble(),
-      weightKg: (json['weight_kg'] as num?)?.toDouble(),
-      dailyGoal: (json['daily_goal'] as num?)?.toDouble() ?? 2000,
+      heightCm: (rawH != null && rawH.isFinite && rawH > 0) ? rawH : null,
+      weightKg: (rawW != null && rawW.isFinite && rawW > 0) ? rawW : null,
+      dailyGoal: (rawG != null && rawG.isFinite && rawG > 0) ? rawG : 2000,
     );
   }
 
