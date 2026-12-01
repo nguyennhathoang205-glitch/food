@@ -5,7 +5,9 @@ import '../../core/app_colors.dart';
 import '../../core/day_stats.dart';
 import '../../core/meal_slot.dart';
 import '../../models/models.dart';
+import '../../services/offline_service.dart' show OfflineFoods;
 import '../../widgets/empty_state.dart';
+import '../../widgets/food_thumb.dart';
 import '../stats/statistics_screen.dart' show CsvExportDialog;
 
 Uint8List? _decodeMealThumb(String? thumb) {
@@ -47,6 +49,14 @@ class _JournalScreenState extends State<JournalScreen> {
   String _searchQuery = '';
 
   DateTime get today => DayStats.dayOnly(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    OfflineFoods.load().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -461,6 +471,14 @@ class MealSection extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                     ),
+                  ] else if (OfflineFoods.matchClassIdSync(meal.name) != null) ...[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: FoodThumb(
+                        classId: OfflineFoods.matchClassIdSync(meal.name)!,
+                        size: 96,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 8),
                   Container(
@@ -703,6 +721,11 @@ class PremiumMealTile extends StatelessWidget {
                   height: 48,
                   fit: BoxFit.cover,
                 ),
+              )
+            else if (OfflineFoods.matchClassIdSync(entry.name) != null)
+              FoodThumb(
+                classId: OfflineFoods.matchClassIdSync(entry.name)!,
+                size: 48,
               )
             else
               Container(

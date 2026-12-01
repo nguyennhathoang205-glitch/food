@@ -36,6 +36,18 @@ class MealEntry {
     this.components = const [],
   });
 
+  /// Giai ma anh base64 luu kem mon an thanh Uint8List de hien thi nhanh.
+  Uint8List? get thumbBytes {
+    final raw = (thumb ?? '').trim();
+    if (raw.isEmpty) return null;
+    try {
+      final clean = raw.contains(',') ? raw.split(',').last : raw;
+      return base64Decode(clean);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Nen anh chup mon an thanh JPEG base64 nho (~8-15KB) de luu kem nhat ky.
   static String? makeThumbnailBase64(Uint8List? rawBytes, {int maxSide = 160}) {
     if (rawBytes == null || rawBytes.isEmpty) return null;

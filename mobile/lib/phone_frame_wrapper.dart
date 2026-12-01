@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class PhoneFrameWrapper extends StatefulWidget {
@@ -152,8 +153,25 @@ class _PhoneFrameWrapperState extends State<PhoneFrameWrapper> {
                       borderRadius: BorderRadius.circular(44),
                       child: Stack(
                         children: [
-                          // App View goc
-                          Positioned.fill(child: widget.child),
+                          // App View goc (chen SafeArea padding cho Dynamic Island & Home Bar gia lap)
+                          Positioned.fill(
+                            child: Builder(
+                              builder: (innerCtx) {
+                                final mq = MediaQuery.of(innerCtx);
+                                return MediaQuery(
+                                  data: mq.copyWith(
+                                    padding: EdgeInsets.only(
+                                      top: math.max(mq.padding.top, 46.0),
+                                      bottom: math.max(mq.padding.bottom, 18.0),
+                                      left: mq.padding.left,
+                                      right: mq.padding.right,
+                                    ),
+                                  ),
+                                  child: widget.child,
+                                );
+                              },
+                            ),
+                          ),
 
                           // Dynamic Island gia lap tren iPhone
                           Positioned(

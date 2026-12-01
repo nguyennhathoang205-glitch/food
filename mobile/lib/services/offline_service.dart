@@ -51,6 +51,10 @@ bool isNetworkError(Object e) {
 
 class OfflineFoods {
   static List<OfflineFood>? _cache;
+  static Map<String, int>? _normalizedNameToId;
+
+  static String _normName(String s) =>
+      s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   static Future<List<OfflineFood>> load() async {
     final cached = _cache;
@@ -62,7 +66,34 @@ class OfflineFoods {
         .where((f) => f.nameVi.isNotEmpty)
         .toList();
     _cache = list;
+    final map = <String, int>{};
+    for (final f in list) {
+      map.putIfAbsent(_normName(f.nameVi), () => f.classId);
+    }
+    _normalizedNameToId = map;
     return list;
+  }
+
+  /// Khop nhanh ten mon/thanh phan voi classId anh thu nho da xac minh (neu co).
+  static int? matchClassIdSync(String rawName) {
+    final map = _normalizedNameToId;
+    if (map == null || map.isEmpty) return null;
+    final key = _normName(rawName);
+    if (key.length < 3) return null;
+    final exact = map[key];
+    if (exact != null) return exact;
+
+    // Chi khop theo chuoi con cho cac ten mon ro nghia (>= 4 ky tu) de tranh nham.
+    int? bestId;
+    int bestLen = 0;
+    for (final entry in map.entries) {
+      if (entry.key.length < 4) continue;
+      if (key.contains(entry.key) && entry.key.length > bestLen) {
+        bestId = entry.value;
+        bestLen = entry.key.length;
+      }
+    }
+    return bestId;
   }
 }
 

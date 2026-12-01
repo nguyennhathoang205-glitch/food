@@ -71,6 +71,7 @@ flutter:
     - assets/foods_offline.json
     - assets/models/
     - assets/food_thumbs/
+    - assets/ing_thumbs/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

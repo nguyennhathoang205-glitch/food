@@ -5,13 +5,263 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/meal_breakdown.dart';
+import 'package:mobile/features/explore/food_explorer_hub.dart';
+import 'package:mobile/features/scan/scan_screen.dart';
 import 'package:mobile/main.dart';
+import 'package:mobile/models/models.dart';
+import 'package:mobile/phone_frame_wrapper.dart';
+import 'package:mobile/widgets/food_thumb.dart';
+
+// 1x1 pixel valid PNG bytes for widget rendering tests.
+final _samplePngBytes = Uint8List.fromList([
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
 
 void main() {
   testWidgets('FoodScanApp smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const FoodScanApp());
     expect(find.byType(FoodScanApp), findsOneWidget);
+  });
+
+  testWidgets('MainDishBanner renders scanned imageBytes when provided', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MainDishBanner(
+            name: 'Cơm tấm',
+            confidence: 0.96,
+            componentCount: 3,
+            fromGemini: true,
+            imageBytes: _samplePngBytes,
+            matchedClassId: 26,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Cơm tấm'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(FoodThumb), findsNothing);
+  });
+
+  testWidgets('MainDishBanner falls back to FoodThumb when imageBytes is null', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: MainDishBanner(
+            name: 'Cơm tấm',
+            confidence: 0.92,
+            componentCount: 1,
+            matchedClassId: 26,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(FoodThumb), findsOneWidget);
+  });
+
+  testWidgets('PhoneFrameWrapper injects top/bottom SafeArea padding on wide screens', (
+    WidgetTester tester,
+  ) async {
+    EdgeInsets? observedPadding;
+    await tester.binding.setSurfaceSize(const Size(1280, 960));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhoneFrameWrapper(
+          child: Builder(
+            builder: (context) {
+              observedPadding = MediaQuery.of(context).padding;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(observedPadding, isNotNull);
+    expect(observedPadding!.top, greaterThanOrEqualTo(46.0));
+    expect(observedPadding!.bottom, greaterThanOrEqualTo(18.0));
+  });
+
+  testWidgets('FoodNutritionDetailSheet shows scanned imageBytes photo', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () {
+                showFoodNutritionDetailSheet(
+                  context,
+                  item: ExplorerFoodItem(
+                    id: 'test_dish',
+                    title: 'Cơm tấm',
+                    category: 'food',
+                    classId: 26,
+                    imageBytes: _samplePngBytes,
+                    baseGrams: 100,
+                    calories: 194,
+                    proteinG: 3.3,
+                    fatG: 0.4,
+                    carbsG: 57.9,
+                  ),
+                  initialMealSlot: 'Bữa tối',
+                  userWeightKg: 65,
+                  onAddMeal: (MealEntry _) async {},
+                );
+              },
+              child: const Text('Mở chi tiết'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Mở chi tiết'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cơm tấm'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  test('MealBreakdownHelper splits composite dishes without repeating dish name', () {
+    const compositeDishes = [
+      'Cơm tấm',
+      'Cơm sườn',
+      'Cơm gà xối mỡ',
+      'Cơm chiên Dương Châu',
+      'Phở bò',
+      'Bún bò Huế',
+      'Bún chả Hà Nội',
+      'Bún thịt nướng',
+      'Bún đậu mắm tôm',
+      'Bún riêu cua',
+      'Hủ tiếu',
+      'Mì Quảng',
+      'Bánh mì thịt',
+      'Bánh xèo miền Trung',
+      'Bánh cuốn',
+      'Gỏi cuốn',
+      'Bánh canh cua',
+      'Bánh chưng',
+      'Bánh bột lọc',
+      'Thịt kho trứng',
+      'Bò kho',
+      'Xôi',
+    ];
+
+    for (final dish in compositeDishes) {
+      final entry = MealEntry(
+        name: dish,
+        mealType: 'Bữa trưa',
+        time: DateTime(2026, 12, 1, 12),
+        portionG: 350,
+        calories: 550,
+        proteinG: 25,
+        fatG: 18,
+        carbsG: 65,
+      );
+      final comps = MealBreakdownHelper.componentsFor(entry);
+      expect(
+        comps.length,
+        greaterThan(1),
+        reason: '$dish must break down into multiple components',
+      );
+      for (final c in comps) {
+        final compName = '${c['name']}'.toLowerCase();
+        expect(
+          compName,
+          isNot(equals(dish.toLowerCase())),
+          reason: '$dish must not contain itself as a component',
+        );
+      }
+    }
+
+    // Legacy saved Cơm tấm component should also sanitize on read.
+    final legacyEntry = MealEntry(
+      name: 'Cơm tấm',
+      mealType: 'Bữa tối',
+      time: DateTime(2026, 12, 1, 19),
+      portionG: 250,
+      calories: 624,
+      proteinG: 30,
+      fatG: 25,
+      carbsG: 75,
+      components: [
+        {'name': 'Cơm tấm', 'grams': 101, 'calories': 196},
+        {'name': 'Sườn nướng', 'grams': 53, 'calories': 199},
+      ],
+    );
+    final sanitized = MealBreakdownHelper.componentsFor(legacyEntry);
+    expect(sanitized.first['name'], equals('Cơm trắng (gạo tấm)'));
+  });
+
+  test('Every component across all composite dishes maps to an existing asset photo', () {
+    const compositeDishes = [
+      'Cơm tấm',
+      'Cơm sườn',
+      'Cơm gà xối mỡ',
+      'Cơm chiên Dương Châu',
+      'Phở bò',
+      'Bún bò Huế',
+      'Bún chả Hà Nội',
+      'Bún thịt nướng',
+      'Bún đậu mắm tôm',
+      'Bún riêu cua',
+      'Hủ tiếu',
+      'Mì Quảng',
+      'Bánh mì thịt',
+      'Bánh xèo miền Trung',
+      'Bánh cuốn',
+      'Gỏi cuốn',
+      'Bánh canh cua',
+      'Bánh chưng',
+      'Bánh bột lọc',
+      'Thịt kho trứng',
+      'Bò kho',
+      'Xôi',
+    ];
+
+    final seenAssets = <String>{};
+    for (final dish in compositeDishes) {
+      for (final compName in MealBreakdownHelper.defaultIngredientNames(dish)) {
+        final asset = IngredientPhotoResolver.assetForName(compName);
+        expect(
+          asset,
+          isNotNull,
+          reason: 'Missing dedicated photo for "$compName" in "$dish"',
+        );
+        expect(
+          File(asset!).existsSync(),
+          isTrue,
+          reason: 'Asset file does not exist on disk: $asset',
+        );
+        seenAssets.add(asset);
+      }
+    }
+    expect(seenAssets.length, greaterThanOrEqualTo(25));
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -21,6 +22,8 @@ class ExplorerFoodItem {
   final String title;
   final String category; // 'food' | 'recipe' | 'menu'
   final int? classId;
+  final String? assetPath;
+  final Uint8List? imageBytes;
   final int baseGrams;
   final double calories;
   final double proteinG;
@@ -41,6 +44,8 @@ class ExplorerFoodItem {
     required this.title,
     required this.category,
     this.classId,
+    this.assetPath,
+    this.imageBytes,
     required this.baseGrams,
     required this.calories,
     required this.proteinG,
@@ -378,6 +383,7 @@ Future<void> showFoodNutritionDetailSheet(
   required Future<void> Function(MealEntry) onAddMeal,
   bool isFavorite = false,
   VoidCallback? onToggleFavorite,
+  String? confirmLabel,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -394,6 +400,7 @@ Future<void> showFoodNutritionDetailSheet(
       onAddMeal: onAddMeal,
       isFavorite: isFavorite,
       onToggleFavorite: onToggleFavorite,
+      confirmLabel: confirmLabel,
     ),
   );
 }
@@ -405,6 +412,7 @@ class _FoodNutritionDetailSheet extends StatefulWidget {
   final Future<void> Function(MealEntry) onAddMeal;
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
+  final String? confirmLabel;
 
   const _FoodNutritionDetailSheet({
     required this.item,
@@ -413,6 +421,7 @@ class _FoodNutritionDetailSheet extends StatefulWidget {
     required this.onAddMeal,
     this.isFavorite = false,
     this.onToggleFavorite,
+    this.confirmLabel,
   });
 
   @override
@@ -443,6 +452,9 @@ class _FoodNutritionDetailSheetState extends State<_FoodNutritionDetailSheet> {
     _fav = widget.isFavorite;
     _amountValue = widget.item.baseGrams.toDouble();
     _amountCtrl = TextEditingController(text: '${widget.item.baseGrams}');
+    OfflineFoods.load().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -717,22 +729,96 @@ class _FoodNutritionDetailSheetState extends State<_FoodNutritionDetailSheet> {
                   // Header mon an + tich xanh + nguon NIN/USDA
                   Row(
                     children: [
-                      if (widget.item.classId != null)
-                        FoodThumb(classId: widget.item.classId!, size: 54)
-                      else
-                        Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(
-                            Icons.restaurant_rounded,
-                            color: AppColors.primaryDark,
-                            size: 26,
-                          ),
-                        ),
+                      Builder(
+                        builder: (photoCtx) {
+                          final rawBytes = widget.item.imageBytes;
+                          if (rawBytes != null && rawBytes.isNotEmpty) {
+                            return GestureDetector(
+                              onTap: () {
+                                showDialog<void>(
+                                  context: photoCtx,
+                                  builder: (dCtx) => Dialog(
+                                    backgroundColor: Colors.transparent,
+                                    insetPadding: const EdgeInsets.all(20),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: Image.memory(
+                                        rawBytes,
+                                        fit: BoxFit.contain,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: AppColors.primary.withValues(alpha: 0.35),
+                                    width: 1.4,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(14.5),
+                                  child: Image.memory(
+                                    rawBytes,
+                                    width: 58,
+                                    height: 58,
+                                    fit: BoxFit.cover,
+                                    gaplessPlayback: true,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          if (widget.item.assetPath != null) {
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(
+                                widget.item.assetPath!,
+                                width: 58,
+                                height: 58,
+                                fit: BoxFit.cover,
+                              ),
+                            );
+                          }
+                          final resolvedClassId =
+                              widget.item.classId ??
+                              OfflineFoods.matchClassIdSync(widget.item.title);
+                          if (resolvedClassId != null) {
+                            return FoodThumb(classId: resolvedClassId, size: 58);
+                          }
+                          final ingAsset = IngredientPhotoResolver.assetForName(
+                            widget.item.title,
+                          );
+                          if (ingAsset != null) {
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(
+                                ingAsset,
+                                width: 58,
+                                height: 58,
+                                fit: BoxFit.cover,
+                              ),
+                            );
+                          }
+                          return Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(
+                              Icons.restaurant_rounded,
+                              color: AppColors.primaryDark,
+                              size: 26,
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -1296,7 +1382,10 @@ class _FoodNutritionDetailSheetState extends State<_FoodNutritionDetailSheet> {
                         }
                       },
                       child: Text(
-                        'Thêm vào ${_mealSlot.toLowerCase()} (${cal.round()} kcal)',
+                        widget.confirmLabel != null &&
+                                widget.confirmLabel!.trim().isNotEmpty
+                            ? '${widget.confirmLabel} (${cal.round()} kcal)'
+                            : 'Thêm vào ${_mealSlot.toLowerCase()} (${cal.round()} kcal)',
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
@@ -2310,21 +2399,16 @@ class _FoodExplorerHubScreenState extends State<FoodExplorerHubScreen> {
           ),
           child: Row(
             children: [
-              if (item.classId != null)
-                FoodThumb(classId: item.classId!, size: 52)
-              else
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.restaurant_menu_rounded,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
+              Builder(
+                builder: (_) {
+                  final resolvedId =
+                      item.classId ?? OfflineFoods.matchClassIdSync(item.title);
+                  if (resolvedId != null) {
+                    return FoodThumb(classId: resolvedId, size: 52);
+                  }
+                  return IngredientThumb(name: item.title, size: 52);
+                },
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

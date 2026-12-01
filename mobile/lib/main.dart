@@ -22,6 +22,7 @@ import 'features/explore/food_explorer_hub.dart';
 import 'features/community/family_meal_screen.dart';
 import 'features/community/teach_food_screen.dart';
 import 'core/meal_slot.dart';
+import 'home_extras.dart' show WaterTrackerCard;
 import 'more_extras.dart' show showManualAddSheet;
 import 'widgets/pro_smart_sheets.dart'
     show
@@ -1021,27 +1022,39 @@ class _FoodScanShellState extends State<FoodScanShell> {
                     icon: Icons.local_drink_rounded,
                     color: const Color(0xFF0284C7),
                     bg: const Color(0xFFE0F2FE),
-                    label: 'Uống nước (+250ml)',
+                    label: 'Uống +250ml nước',
                     onTap: () async {
+                      bool ok = false;
                       try {
-                        await http.post(
-                          Uri.parse('$backendBaseUrl/api/water'),
+                        final res = await http.post(
+                          Uri.parse(
+                            '$backendBaseUrl/api/water/${AppSession.currentUserKey}',
+                          ),
                           headers: {'Content-Type': 'application/json'},
-                          body: jsonEncode({
-                            'user_key': AppSession.currentUserKey,
-                            'delta_ml': 250,
-                          }),
+                          body: jsonEncode({'ml': 250}),
                         );
-                      } catch (_) {}
+                        ok = res.statusCode == 200;
+                      } catch (_) {
+                        ok = false;
+                      }
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             behavior: SnackBarBehavior.floating,
-                            backgroundColor: Color(0xFF0284C7),
-                            content: Text('💧 Đã cộng +250 ml nước uống hôm nay!'),
+                            backgroundColor: ok
+                                ? const Color(0xFF0284C7)
+                                : const Color(0xFFEF4444),
+                            content: Text(
+                              ok
+                                  ? '💧 Đã cộng +250 ml nước uống hôm nay!'
+                                  : 'Không lưu được lượng nước, thử lại khi có mạng.',
+                            ),
                           ),
                         );
-                        refreshData();
+                        if (ok) {
+                          WaterTrackerCard.refreshSignal.value++;
+                          refreshData();
+                        }
                       }
                     },
                   ),

@@ -33,9 +33,9 @@ def _get_api_keys():
     return [k.strip() for k in raw.split(",") if k.strip()]
 
 
-_DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash").strip()
+_DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 MODELS_TO_TRY = []
-for _m in (_DEFAULT_MODEL, "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
+for _m in (_DEFAULT_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"):
     if _m and _m not in MODELS_TO_TRY:
         MODELS_TO_TRY.append(_m)
 
@@ -94,20 +94,31 @@ def _clean_json_text(text):
 
 def _is_temp_err(err_msg):
     msg = str(err_msg).upper()
-    return "503" in msg or "UNAVAILABLE" in msg or "RESOURCE_EXHAUSTED" in msg
+    return (
+        "503" in msg
+        or "504" in msg
+        or "DEADLINE_EXCEEDED" in msg
+        or "TIMEOUT" in msg
+        or "TIMED OUT" in msg
+        or "UNAVAILABLE" in msg
+        or "RESOURCE_EXHAUSTED" in msg
+    )
 
 
 def call_gemini_vision(image_bytes, mime_type="image/jpeg", prompt=LABEL_ANALYSIS_PROMPT):
     """Goi Gemini doc anh nhan bao bi voi xoay vong key va retry."""
-    keys = _get_api_keys()
+    keys = _get_api_keys()[:2]
     if not keys:
         return None
 
     last_error = None
     for model_name in MODELS_TO_TRY:
         for key in keys:
-            client = genai.Client(api_key=key)
-            retries = 2
+            client = genai.Client(
+                api_key=key,
+                http_options=types.HttpOptions(timeout=11000),
+            )
+            retries = 1
             while retries >= 0:
                 try:
                     response = client.models.generate_content(

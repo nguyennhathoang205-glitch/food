@@ -11,13 +11,15 @@ import '../../auth_http.dart' as http;
 import '../../core/app_colors.dart';
 import '../../core/app_config.dart';
 import '../../core/app_session.dart';
+import '../../core/meal_breakdown.dart';
 import '../../core/meal_slot.dart';
 import '../../models/models.dart';
-import '../../services/offline_service.dart' show isNetworkError;
+import '../../services/offline_service.dart' show OfflineFoods, isNetworkError;
 import '../../services/offline_warnings.dart';
 import '../../services/on_device_detector.dart';
 import '../../label_scanner.dart'
     show NutritionLabelScannerView, BarcodeScannerView, buildDiseaseBreakdown;
+import '../../widgets/food_thumb.dart';
 import '../../widgets/meal_slot_picker.dart';
 import '../../widgets/offline_food_picker.dart';
 import '../../widgets/pro_smart_sheets.dart';
@@ -312,6 +314,9 @@ class _ScanScreenState extends State<ScanScreen> {
       selectedMealSlot = widget.initialMealSlot!;
     }
     OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
+    OfflineFoods.load().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   // Mo man hinh ket qua offline (AI tren may + canh bao tu ho so luu san).
@@ -335,10 +340,20 @@ class _ScanScreenState extends State<ScanScreen> {
     final per = 100.0 / g;
     double perHundred(String k) =>
         (((comp[k] as num?)?.toDouble() ?? 0) * per);
+    final compName = '${comp['name']}';
+    final isWholeDish =
+        compName.trim().toLowerCase() == mainDishDisplayName.trim().toLowerCase();
+    final compAsset = IngredientPhotoResolver.assetForName(compName);
+    final matchedId = isWholeDish
+        ? OfflineFoods.matchClassIdSync(mainDishDisplayName)
+        : OfflineFoods.matchClassIdSync(compName);
     final item = ExplorerFoodItem(
       id: 'scan_$key',
-      title: '${comp['name']}',
+      title: compName,
       category: 'food',
+      classId: matchedId,
+      assetPath: compAsset,
+      imageBytes: isWholeDish ? selectedImageBytes : null,
       baseGrams: 100,
       calories: perHundred('calories'),
       proteinG: perHundred('protein_g'),
@@ -350,6 +365,7 @@ class _ScanScreenState extends State<ScanScreen> {
       item: item,
       initialMealSlot: selectedMealSlot,
       userWeightKg: 65,
+      confirmLabel: 'Cập nhật thành phần',
       onAddMeal: (entry) async {
         if (!mounted) return;
         setState(() {
@@ -814,100 +830,21 @@ class _ScanScreenState extends State<ScanScreen> {
   // thanh phan dac trung cua mon an Viet Nam de luon hien day du.
   List<String> get effectiveIngredients {
     if (ingredients.isNotEmpty) {
-      return ingredients;
+      return ingredients
+          .map((x) => MealBreakdownHelper.sanitizeComponentName(x, mainDishDisplayName))
+          .toList();
     }
-    final low = mainDishDisplayName.toLowerCase();
-    if (low.contains('cơm tấm')) {
-      return const [
-        'Cơm tấm',
-        'Sườn heo nướng',
-        'Bì heo trộn thính',
-        'Chả trứng hấp',
-        'Trứng ốp la',
-        'Đồ chua & dưa leo',
-        'Mỡ hành & nước mắm',
-      ];
-    }
-    if (low.contains('phở')) {
-      return const [
-        'Bánh phở tươi',
-        'Thịt bò / gà thái lát',
-        'Nước dùng hầm xương',
-        'Hành lá, ngò gai & giá đỗ',
-      ];
-    }
-    if (low.contains('bún bò')) {
-      return const [
-        'Bún sợi to',
-        'Thịt bắp bò & giò',
-        'Chả Huế',
-        'Nước dùng sả',
-        'Rau sống & bắp chuối',
-      ];
-    }
-    if (low.contains('bún chả') || low.contains('bún thịt nướng')) {
-      return const [
-        'Bún tươi',
-        'Thịt heo nướng',
-        'Chả / nem nướng',
-        'Đồ chua & rau sống',
-        'Nước mắm pha',
-      ];
-    }
-    if (low.contains('bún đậu')) {
-      return const [
-        'Bún lá',
-        'Đậu hũ chiên giòn',
-        'Thịt luộc & chả cốm',
-        'Rau kinh giới & mắm tôm',
-      ];
-    }
-    if (low.contains('bánh mì')) {
-      return const [
-        'Ổ bánh mì giòn',
-        'Thịt / chả / pate',
-        'Đồ chua, dưa leo & ngò',
-        'Sốt bơ & gia vị',
-      ];
-    }
-    if (low.contains('bánh xèo')) {
-      return const [
-        'Vỏ bánh bột gạo nghệ',
-        'Tôm & thịt ba chỉ',
-        'Giá đỗ & đậu xanh',
-        'Rau sống & nước mắm',
-      ];
-    }
-    if (low.contains('gỏi cuốn')) {
-      return const [
-        'Bánh tráng gạo',
-        'Tôm & thịt heo luộc',
-        'Bún tươi & rau sống',
-        'Nước chấm tương / mắm nêm',
-      ];
+    final fromTemplates = MealBreakdownHelper.defaultIngredientNames(
+      mainDishDisplayName,
+    );
+    if (fromTemplates.isNotEmpty) {
+      return fromTemplates;
     }
     if (detections.length > 1) {
       return detections.map((d) => d.nameVi).toSet().toList();
     }
-    if (low.contains('cơm')) {
-      return const [
-        'Cơm trắng',
-        'Thịt / Đạm chính',
-        'Trứng / Món ăn kèm',
-        'Rau dưa & nước chấm',
-      ];
-    }
-    if (low.contains('bún') || low.contains('mì') || low.contains('hủ tiếu')) {
-      return const [
-        'Bún / Mì / Hủ tiếu',
-        'Thịt / Hải sản / Đạm chính',
-        'Nước dùng / Nước sốt',
-        'Rau sống & gia vị',
-      ];
-    }
     if (mainDishDisplayName.isNotEmpty) {
-      return [
-        mainDishDisplayName,
+      return const [
         'Phần tinh bột / nền món',
         'Phần đạm chính',
         'Rau & gia vị ăn kèm',
@@ -1935,8 +1872,15 @@ class _ScanScreenState extends State<ScanScreen> {
 
                       componentCount: detections.length,
 
-                      fromGemini:
-                          geminiMainDish != null && geminiMainDish!.isNotEmpty,
+                      fromGemini: nutritionSource == 'gemini' &&
+                          geminiMainDish != null &&
+                          geminiMainDish!.isNotEmpty,
+
+                      imageBytes: selectedImageBytes,
+
+                      matchedClassId: mainDishIndex != null
+                          ? detections[mainDishIndex!].classId
+                          : OfflineFoods.matchClassIdSync(mainDishDisplayName),
                     ),
                   ),
                 ),
@@ -2029,7 +1973,10 @@ class _ScanScreenState extends State<ScanScreen> {
                                   category: 'food',
                                   classId: mainDishIndex != null
                                       ? detections[mainDishIndex!].classId
-                                      : null,
+                                      : OfflineFoods.matchClassIdSync(
+                                          mainDishDisplayName,
+                                        ),
+                                  imageBytes: selectedImageBytes,
                                   baseGrams: g,
                                   calories: nut.calories,
                                   proteinG: nut.proteinG,
@@ -2653,25 +2600,11 @@ class _ScanScreenState extends State<ScanScreen> {
                                         ),
                                         child: Row(
                                           children: [
-                                            Container(
-                                              width: 44,
-                                              height: 44,
-                                              decoration: BoxDecoration(
-                                                color: dotColor.withValues(
-                                                  alpha: 0.12,
-                                                ),
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: dotColor.withValues(
-                                                    alpha: 0.35,
-                                                  ),
-                                                ),
-                                              ),
-                                              child: Icon(
-                                                leadIcon,
-                                                color: dotColor,
-                                                size: 22,
-                                              ),
+                                            IngredientThumb(
+                                              name: name,
+                                              size: 44,
+                                              fallbackIcon: leadIcon,
+                                              fallbackColor: dotColor,
                                             ),
                                             const SizedBox(width: 11),
                                             Expanded(
@@ -3317,6 +3250,8 @@ class MainDishBanner extends StatelessWidget {
   // khong gioi han 68 class YOLO). False neu phai fallback ve ten thanh
   // phan co confidence cao nhat cua YOLO (Gemini loi/het quota).
   final bool fromGemini;
+  final Uint8List? imageBytes;
+  final int? matchedClassId;
 
   const MainDishBanner({
     super.key,
@@ -3324,12 +3259,115 @@ class MainDishBanner extends StatelessWidget {
     required this.confidence,
     required this.componentCount,
     this.fromGemini = false,
+    this.imageBytes,
+    this.matchedClassId,
   });
+
+  Widget _buildLeadingPhoto(BuildContext context) {
+    if (imageBytes != null && imageBytes!.isNotEmpty) {
+      return GestureDetector(
+        onTap: () {
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.all(20),
+              child: Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.memory(
+                      imageBytes!,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Material(
+                      color: Colors.black54,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        icon: const Icon(Icons.close_rounded, color: Colors.white),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+        child: Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: primary.withValues(alpha: 0.35),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: primary.withValues(alpha: 0.22),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14.5),
+            child: Image.memory(
+              imageBytes!,
+              width: 64,
+              height: 64,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (matchedClassId != null && matchedClassId! >= 0) {
+      return Container(
+        width: 60,
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: primary.withValues(alpha: 0.3),
+            width: 1.4,
+          ),
+        ),
+        child: FoodThumb(classId: matchedClassId!, size: 60),
+      );
+    }
+
+    return Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [primary, primaryDark],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: primary.withValues(alpha: 0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: const Icon(Icons.restaurant_rounded, color: Colors.white, size: 26),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -3344,24 +3382,7 @@ class MainDishBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [primary, primaryDark],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: primary.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.restaurant_rounded, color: Colors.white, size: 26),
-          ),
+          _buildLeadingPhoto(context),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

@@ -128,6 +128,8 @@ class MacroTargetBars extends StatelessWidget {
 // ============================================================
 
 class WaterTrackerCard extends StatefulWidget {
+  static final ValueNotifier<int> refreshSignal = ValueNotifier<int>(0);
+
   final String baseUrl;
   final String userKey;
   final int saltyMealCount;
@@ -152,8 +154,17 @@ class _WaterTrackerCardState extends State<WaterTrackerCard> {
   @override
   void initState() {
     super.initState();
+    WaterTrackerCard.refreshSignal.addListener(_onExternalRefresh);
     _load();
   }
+
+  @override
+  void dispose() {
+    WaterTrackerCard.refreshSignal.removeListener(_onExternalRefresh);
+    super.dispose();
+  }
+
+  void _onExternalRefresh() => _load();
 
   void _apply(Map<String, dynamic> data) {
     setState(() {

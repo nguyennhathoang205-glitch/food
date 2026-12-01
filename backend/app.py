@@ -128,9 +128,31 @@ GEMINI_API_KEYS = [
     if k.strip()
 ]
 
-GEMINI_MODEL_NAME = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash").strip()
+GEMINI_MODEL_NAME = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+
+_FAST_GEMINI_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+)
+
+_VISION_GEMINI_MODELS = (
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+)
 
 _gemini_key_index = 0
+
+
+def _ordered_gemini_models(preferred_list=_FAST_GEMINI_MODELS):
+    ordered = []
+    for _m in (GEMINI_MODEL_NAME, *preferred_list):
+        if _m and _m not in ordered:
+            ordered.append(_m)
+    return ordered
 
 
 def get_gemini_client():
@@ -138,7 +160,8 @@ def get_gemini_client():
         return None
 
     return genai.Client(
-        api_key=GEMINI_API_KEYS[_gemini_key_index]
+        api_key=GEMINI_API_KEYS[_gemini_key_index],
+        http_options=types.HttpOptions(timeout=11000),
     )
 
 
@@ -222,8 +245,8 @@ Yeu cau:
     vd "Mâm cơm (thịt heo quay, canh cải nấu mọc, rau muống luộc, cà pháo muối)".
   + Neu anh chi co trai cay: ghi ten loai trai cay cu the hoac "Đĩa trái cây".
   + Neu anh khong co do an: de null.
-- "ingredients": liet ke CHI TIET va CU THE 3-10 mon/thanh phan/loai rau/trai cay NHIN THAY trong anh (vd: "Rau muống luộc", "Canh cải ngọt nấu mọc", "Thịt heo quay giòn bì", "Cà pháo muối", "Xoài xanh", "Nước mắm tỏi ớt" - tuyet doi khong ghi chung chung "rau luộc" khi co the nhan ra rau muống, rau cải, bắp cải, bông cải...), moi phan tu la 1 cum tu ngan tieng Viet co dau.
-- "ingredient_items": boc tach tung thanh phan tren dia/to thanh danh sach chi tiet 4-8 muc (vd dia Com tam tach thanh: "Cơm trắng (chung)" 180g, "Thịt lợn, nạc nọng, nướng" 90g, "Chả trứng hấp" 45g, "Nem thính, da (bì) lợn" 25g, "Trứng gà ốp la, có dầu" 45g, "Đồ chua, cà rốt củ cải ngâm chua ngọt" 30g voi subtitle "Cà rốt, củ cải, giấm, đường, muối", "Dưa chuột (dưa leo)" 20g). Tong grams va calories cua ingredient_items phai khop voi estimated_weight_g va estimated_total.
+- "ingredients": liet ke CHI TIET va CU THE 3-10 mon/thanh phan/loai rau/trai cay NHIN THAY trong anh (vd: "Rau muống luộc", "Canh cải ngọt nấu mọc", "Thịt heo quay giòn bì", "Cà pháo muối", "Xoài xanh", "Nước mắm tỏi ớt" - tuyet doi khong ghi chung chung "rau luộc" khi co the nhan ra rau muống, rau cải, bắp cải, bông cải...), moi phan tu la 1 cum tu ngan tieng Viet co dau. KHONG lap lai ten mon chinh (`main_dish`) lam ten 1 thanh phan trong `ingredients`/`ingredient_items` (vd: mon "Cơm tấm" thi ghi "Cơm trắng (gạo tấm)", KHONG ghi "Cơm tấm").
+- "ingredient_items": boc tach tung thanh phan tren dia/to thanh danh sach chi tiet 4-8 muc (vd dia Com tam tach thanh: "Cơm trắng (gạo tấm)" 180g, "Thịt lợn, nạc nọng, nướng" 90g, "Chả trứng hấp" 45g, "Nem thính, da (bì) lợn" 25g, "Trứng gà ốp la, có dầu" 45g, "Đồ chua, cà rốt củ cải ngâm chua ngọt" 30g voi subtitle "Cà rốt, củ cải, giấm, đường, muối", "Dưa chuột (dưa leo)" 20g). Tong grams va calories cua ingredient_items phai khop voi estimated_weight_g va estimated_total.
 - "estimated_weight_g": uoc tinh TONG KHOI LUONG phan an (gam) sat thuc te
   khau phan 1 nguoi Viet an:
   + 1 dia com tam / com suon / com ga tieu chuan: 350 - 400g (~600-680 kcal,
@@ -244,9 +267,16 @@ def _is_quota_error(error_text):
 
 
 def _is_temporary_error(error_text):
-    # Loi tam thoi do Gemini dang qua tai, KHAC voi het quota - thu lai sau
-    # vai giay thuong se thanh cong, khong can doi sang key khac.
-    return "UNAVAILABLE" in error_text or "503" in error_text
+    # Loi tam thoi do Gemini dang qua tai / timeout -> chuyen nhanh sang model/key tiep theo.
+    up = str(error_text or "").upper()
+    return (
+        "UNAVAILABLE" in up
+        or "503" in up
+        or "504" in up
+        or "DEADLINE_EXCEEDED" in up
+        or "TIMEOUT" in up
+        or "TIMED OUT" in up
+    )
 
 
 def _parse_dish_analysis_json(raw_text):
@@ -373,10 +403,7 @@ def analyze_dish_with_gemini(
     last_error = None
     keys_tried = 0
     max_keys_per_request = min(len(GEMINI_API_KEYS), 2)
-    models_to_try = []
-    for _m in (GEMINI_MODEL_NAME, "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
-        if _m and _m not in models_to_try:
-            models_to_try.append(_m)
+    models_to_try = _ordered_gemini_models(_VISION_GEMINI_MODELS)
 
     while keys_tried < max_keys_per_request:
         client = get_gemini_client()
@@ -426,10 +453,17 @@ def analyze_dish_with_gemini(
 # tra ve ingredients) de nguoi dung luon xem duoc chi tiet tung thanh phan mon an.
 _DEFAULT_DISH_INGREDIENTS = {
     "cơm tấm": [
-        "Cơm tấm",
+        "Cơm trắng (gạo tấm)",
         "Sườn heo nướng",
         "Bì heo trộn thính",
         "Chả trứng hấp",
+        "Trứng ốp la",
+        "Đồ chua & dưa leo",
+        "Mỡ hành & nước mắm",
+    ],
+    "cơm sườn": [
+        "Cơm trắng (gạo tấm)",
+        "Sườn heo nướng",
         "Trứng ốp la",
         "Đồ chua & dưa leo",
         "Mỡ hành & nước mắm",
@@ -477,7 +511,7 @@ _DEFAULT_DISH_INGREDIENTS = {
         "Rau sống & hoa chuối",
     ],
     "bánh mì": [
-        "Bánh mì vỏ giòn",
+        "Vỏ bánh mì giòn",
         "Thịt nguội / thịt nướng & chả lụa",
         "Pate gan & sốt bơ",
         "Đồ chua (cà rốt, củ cải)",
@@ -523,7 +557,7 @@ _DEFAULT_DISH_INGREDIENTS = {
         "Hành lá & dưa leo ăn kèm",
     ],
     "bánh cuốn": [
-        "Bánh cuốn bột gạo tráng mỏng",
+        "Lá bánh bột gạo tráng mỏng",
         "Nhân thịt heo băm & mộc nhĩ",
         "Chả lụa & hành phi",
         "Giá trụng, rau thơm & nước mắm",
@@ -572,13 +606,29 @@ def infer_default_ingredients(dish_name, detections=None):
                     return list(items)
     if "bún" in low:
         return ["Bún tươi", "Thịt / Đạm chính", "Nước dùng / Nước chấm", "Rau sống & gia vị"]
-    if "cơm" in low:
+    if "cơm" in low and "cơm trắng" not in low and "cơm gạo" not in low:
         return ["Cơm trắng", "Thịt / Đạm chính", "Rau củ & đồ chua", "Gia vị & nước chấm"]
+    if low in ("cơm trắng", "cơm gạo lứt"):
+        return ["Hạt gạo nấu chín"]
     if "bánh" in low:
         return ["Phần bột bánh chính", "Nhân truyền thống", "Gia vị & nước chấm"]
     if dish_name:
-        return [dish_name, "Nguyên liệu đạm & tinh bột", "Rau gia vị đi kèm"]
+        return ["Phần nguyên liệu chính", "Thành phần đạm / nhân kèm", "Rau & gia vị đi kèm"]
     return []
+
+
+def _sanitize_ingredient_name(comp_name, dish_name):
+    """Tranh lap lai ten mon chinh (vd 'Cơm tấm' ben trong mon 'Cơm tấm')."""
+    nm = str(comp_name or "").strip()
+    low_d = str(dish_name or "").strip().lower()
+    low_n = nm.lower()
+    if (low_d.startswith("cơm tấm") or "cơm sườn" in low_d) and low_n == "cơm tấm":
+        return "Cơm trắng (gạo tấm)"
+    if low_d.startswith("bánh mì") and low_n in ("bánh mì", "bánh mì thịt"):
+        return "Vỏ bánh mì giòn"
+    if low_d.startswith("phở") and low_n in ("phở", "phở bò", "phở gà"):
+        return "Bánh phở tươi"
+    return nm
 
 
 # Mau dinh luong chi tiet tung thanh phan (grams, kcal, dam, beo, carb, xo, mo ta phu)
@@ -587,13 +637,19 @@ _ITEMIZED_DISH_TEMPLATES = {
     "cơm tấm": [
         # Dinh luong chuan 1 dia com tam suon bi cha trung (~450g, ~780 kcal)
         # theo mat do NIN: com chin ~130 kcal/100g, suon nuong ~250, trung op la ~220.
-        ("Cơm tấm", "Gạo tấm nấu chín", 190, 247, 5.0, 0.6, 54.0, 0.8),
+        ("Cơm trắng (gạo tấm)", "Gạo tấm nấu chín", 190, 247, 5.0, 0.6, 54.0, 0.8),
         ("Thịt lợn, nạc nọng / sườn nướng", "Ướp mật ong, nước mắm, tỏi sả", 100, 250, 22.0, 16.5, 3.5, 0.0),
         ("Chả trứng hấp", "Trứng gà, thịt băm, miến, mộc nhĩ", 50, 90, 6.0, 6.2, 2.5, 0.2),
         ("Bì heo trộn thính", "Bì heo thái sợi trộn thính gạo", 30, 62, 5.4, 3.3, 2.6, 0.1),
         ("Trứng gà ốp la", "Chiên dầu thực vật, hành lá", 50, 110, 6.5, 8.5, 0.5, 0.0),
         ("Đồ chua cà rốt củ cải", "Cà rốt, củ cải, giấm, đường, muối", 30, 24, 0.3, 0.1, 5.5, 0.8),
         ("Dưa leo thái lát", "Ăn kèm giảm ngấy", 20, 3, 0.1, 0.0, 0.6, 0.3),
+    ],
+    "cơm sườn": [
+        ("Cơm trắng (gạo tấm)", "Gạo tấm nấu chín", 190, 247, 5.0, 0.6, 54.0, 0.8),
+        ("Sườn heo nướng", "Ướp mật ong, nước mắm, tỏi sả", 100, 250, 22.0, 16.5, 3.5, 0.0),
+        ("Trứng gà ốp la", "Chiên dầu thực vật", 50, 110, 6.5, 8.5, 0.5, 0.0),
+        ("Đồ chua & dưa leo", "Cà rốt, củ cải, dưa leo", 40, 22, 0.4, 0.1, 4.8, 0.9),
     ],
     "phở": [
         ("Bánh phở tươi", "Sợi phở gạo tẻ", 180, 220, 4.2, 0.5, 48.5, 0.6),
@@ -616,10 +672,64 @@ _ITEMIZED_DISH_TEMPLATES = {
         ("Rau sống & nước mắm chấm", "Xà lách, tía tô, kinh giới", 45, 28, 0.9, 0.1, 5.8, 1.2),
     ],
     "bánh mì": [
-        ("Bánh mì vỏ giòn", "Bột mì nướng giòn", 95, 255, 7.8, 1.8, 51.0, 2.1),
+        ("Vỏ bánh mì giòn", "Bột mì nướng giòn", 95, 255, 7.8, 1.8, 51.0, 2.1),
         ("Thịt heo / chả lụa", "Thịt nguội / thịt nướng & chả", 65, 145, 13.5, 9.2, 1.8, 0.0),
         ("Pate gan & sốt bơ", "Quết trong ruột bánh", 20, 68, 2.5, 6.2, 0.6, 0.0),
         ("Đồ chua, dưa leo & ngò rí", "Cà rốt, củ cải ngâm, dưa chuột", 35, 16, 0.4, 0.1, 3.4, 0.8),
+    ],
+    "bún thịt nướng": [
+        ("Bún tươi", "Bún gạo tươi", 170, 195, 3.8, 0.4, 43.0, 0.5),
+        ("Thịt heo nướng sả", "Thịt vai nướng ướp sả ngũ vị", 100, 245, 20.5, 16.0, 3.0, 0.0),
+        ("Chả giò chiên", "Chả giò giòn ăn kèm", 40, 110, 4.5, 7.2, 7.0, 0.2),
+        ("Đồ chua, đậu phộng & rau sống", "Nước mắm chua ngọt & mỡ hành", 65, 62, 2.0, 3.0, 6.8, 1.4),
+    ],
+    "bún đậu": [
+        ("Bún lá ép", "Bún lá cắt miếng", 160, 185, 3.5, 0.3, 41.0, 0.5),
+        ("Đậu hũ chiên giòn", "Đậu phụ rán vàng", 80, 145, 9.5, 9.8, 3.5, 0.3),
+        ("Thịt chân giò luộc & chả cốm", "Thịt ba chỉ/chân giò & chả cốm", 95, 235, 17.5, 16.0, 5.5, 0.1),
+        ("Rau kinh giới & mắm tôm", "Rau thơm & mắm tôm pha quất", 40, 35, 2.5, 1.2, 3.5, 1.0),
+    ],
+    "bánh xèo": [
+        ("Vỏ bánh bột gạo nghệ giòn", "Bột gạo, nước cốt dừa, nghệ", 130, 290, 4.5, 14.0, 36.0, 0.8),
+        ("Tôm tươi & thịt ba chỉ", "Xào chín trong nhân bánh", 80, 165, 14.5, 11.2, 1.2, 0.0),
+        ("Giá đỗ & đậu xanh", "Nhân rau củ bên trong", 45, 38, 2.4, 0.5, 6.0, 1.2),
+        ("Rau cải, xà lách & nước mắm", "Rau cuốn ăn kèm", 65, 32, 1.2, 0.2, 6.5, 1.5),
+    ],
+    "gỏi cuốn": [
+        ("Bánh tráng gạo mỏng", "Bánh tráng dẻo cuộn ngoài", 35, 105, 1.5, 0.2, 24.0, 0.4),
+        ("Tôm & thịt heo luộc", "Tôm sú & thịt ba chỉ luộc", 85, 135, 17.5, 6.5, 0.5, 0.0),
+        ("Bún tươi & rau sống, hẹ", "Xà lách, tía tô, dưa leo", 90, 65, 1.8, 0.2, 14.0, 1.2),
+        ("Tương chấm đậu phộng / mắm nêm", "Nước chấm ăn kèm", 30, 55, 2.0, 2.8, 5.5, 0.2),
+    ],
+    "hủ tiếu": [
+        ("Sợi hủ tiếu dai", "Bánh hủ tiếu gạo", 165, 205, 3.8, 0.5, 45.5, 0.5),
+        ("Thịt heo, tôm & trứng cút", "Thịt nạc lát, tôm tươi", 85, 155, 18.0, 7.8, 2.0, 0.0),
+        ("Nước dùng ninh xương", "Xương ống, củ cải trắng, mực khô", 135, 62, 4.0, 4.2, 2.0, 0.0),
+        ("Giá đỗ, hẹ & hành phi", "Rau & gia vị thơm", 35, 25, 0.9, 1.2, 2.8, 0.9),
+    ],
+    "mì quảng": [
+        ("Sợi mì Quảng nghệ", "Bánh mì gạo tráng dày", 170, 225, 5.2, 1.5, 47.0, 0.8),
+        ("Tôm, thịt heo / gà & trứng", "Nhân nấu rim đậm đà", 95, 185, 19.5, 10.5, 3.0, 0.0),
+        ("Nước nhân đậm đà", "Chan sâm sấp đặc trưng", 80, 75, 3.5, 5.2, 3.5, 0.0),
+        ("Bánh tráng nướng, đậu phộng & rau", "Ăn kèm giảm ngấy", 40, 85, 3.2, 4.5, 8.0, 1.2),
+    ],
+    "cơm gà": [
+        ("Cơm nấu nước luộc gà", "Gạo dẻo nấu nghệ & mỡ gà", 190, 275, 5.4, 5.0, 52.0, 0.6),
+        ("Thịt gà xé / chiên giòn", "Đùi hoặc ức gà ta", 120, 255, 28.0, 14.5, 2.5, 0.0),
+        ("Đồ chua & dưa leo", "Rau củ ăn kèm", 45, 18, 0.4, 0.1, 4.0, 0.9),
+        ("Nước mắm gừng & hành ngò", "Nước chấm", 20, 22, 0.5, 0.5, 3.8, 0.1),
+    ],
+    "cơm chiên": [
+        ("Cơm trắng rang tơi", "Gạo nấu chín đảo chảo", 200, 290, 5.4, 7.5, 50.0, 0.7),
+        ("Trứng gà chiên lẫn", "Trứng đảo cùng cơm", 45, 78, 5.8, 5.6, 0.6, 0.0),
+        ("Tôm / lạp xưởng / thịt xá xíu", "Nhân đạm hạt lựu", 75, 165, 11.5, 10.5, 5.5, 0.0),
+        ("Đậu Hà Lan, cà rốt & hành lá", "Rau củ hạt lựu", 45, 27, 1.4, 0.3, 4.8, 1.2),
+    ],
+    "bánh cuốn": [
+        ("Lá bánh bột gạo tráng mỏng", "Bột gạo tẻ hấp mỏng", 165, 210, 4.2, 0.8, 45.0, 0.5),
+        ("Nhân thịt băm & mộc nhĩ", "Thịt nạc xay xào nấm mèo", 55, 105, 8.5, 6.5, 2.5, 0.2),
+        ("Chả lụa & hành phi", "Ăn kèm giòn thơm", 45, 95, 7.2, 6.2, 2.5, 0.1),
+        ("Giá trụng, rau thơm & nước mắm", "Nước chấm pha loãng", 45, 24, 0.9, 0.1, 4.8, 0.8),
     ],
 }
 
@@ -641,7 +751,12 @@ def build_itemized_ingredients(
 
     items = []
     if isinstance(gemini_items, list) and len(gemini_items) >= 2:
-        items = [dict(x) for x in gemini_items if isinstance(x, dict) and x.get("name")]
+        for raw_x in gemini_items:
+            if not isinstance(raw_x, dict) or not raw_x.get("name"):
+                continue
+            item_copy = dict(raw_x)
+            item_copy["name"] = _sanitize_ingredient_name(item_copy["name"], dish_name)
+            items.append(item_copy)
 
     if not items:
         low = (dish_name or "").lower()
@@ -1488,16 +1603,16 @@ CHI tra ve 1 JSON array hop le (khong bao trong markdown block, khong them bat k
 ]
 """
             try:
-                response = gemini_client.models.generate_content(
-                    model=GEMINI_MODEL_NAME,
-                    contents=prompt,
-                )
-                raw_text = response.text or ""
+                raw_text = _gemini_call(
+                    prompt,
+                    {"response_mime_type": "application/json"},
+                    fast=True,
+                ) or ""
                 if "```json" in raw_text:
                     raw_text = raw_text.split("```json")[1].split("```")[0].strip()
                 elif "```" in raw_text:
                     raw_text = raw_text.split("```")[1].split("```")[0].strip()
-                parsed = json.loads(raw_text.strip())
+                parsed = json.loads(raw_text.strip()) if raw_text.strip() else None
                 if isinstance(parsed, list):
                     items = parsed
             except Exception as e:
@@ -2173,7 +2288,7 @@ def detect():
         })
 
     # Lay ket qua Gemini Vision da chay song song voi YOLO.
-    gemini_timeout = 12.0
+    gemini_timeout = 18.0
     try:
         gemini_analysis = gemini_future.result(timeout=gemini_timeout)
     except (FuturesTimeoutError, Exception):
@@ -2617,10 +2732,27 @@ def add_water(user_key):
     data = request.get_json(silent=True) or {}
 
     try:
-        ml = int(data.get("ml", 0))
+        ml = int(data.get("ml", data.get("delta_ml", 0)))
     except Exception:
         ml = 0
 
+    return jsonify({
+        "status": "ok",
+        **water_store.add_water(user_key, ml)
+    })
+
+
+@app.route("/api/water", methods=["POST"])
+def add_water_body():
+    """Alias tuong thich nguoc cho client gui user_key trong JSON body."""
+    data = request.get_json(silent=True) or {}
+    user_key = _bearer_uid() or str(data.get("user_key") or "").strip()
+    if not user_key:
+        return jsonify({"status": "error", "message": "Thieu user_key"}), 400
+    try:
+        ml = int(data.get("ml", data.get("delta_ml", 0)))
+    except Exception:
+        ml = 0
     return jsonify({
         "status": "ok",
         **water_store.add_water(user_key, ml)
@@ -3433,19 +3565,18 @@ recipes_api.init(app, supabase, _bearer_uid)   # cong thuc cong dong
 # MAM COM GIA DINH (tach mon bang Gemini, chia phan) - xem family_api.py
 # ============================================================
 
-def _gemini_call_raw(contents, config=None):
+def _gemini_call_raw(contents, config=None, fast=False):
     """Goi Gemini 1 lan voi `contents` bat ky. Tra ve (text | None, config_bi_tu_choi).
-    Xoay key + thu lai khi qua tai (dung chung cho mam com gia dinh va chat agent)."""
+    Xoay key + thu lai khi qua tai (dung chung cho mam com gia dinh, parse-text va chat agent)."""
     if not GEMINI_API_KEYS:
         return None, False
 
     keys_tried = 0
-    models_to_try = []
-    for _m in (GEMINI_MODEL_NAME, "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
-        if _m and _m not in models_to_try:
-            models_to_try.append(_m)
+    max_keys_per_request = min(len(GEMINI_API_KEYS), 2)
+    preferred = _FAST_GEMINI_MODELS if fast else _VISION_GEMINI_MODELS
+    models_to_try = _ordered_gemini_models(preferred)
 
-    while keys_tried < len(GEMINI_API_KEYS):
+    while keys_tried < max_keys_per_request:
         client = get_gemini_client()
 
         if client is None:
@@ -3482,13 +3613,17 @@ _fast_state = {}
 
 
 def _gemini_call(contents, config=None, fast=False):
-    """text hoac None. fast=True: tat/giam 'thinking' de tra loi nhanh (dung cho chat)."""
+    """text hoac None. fast=True: tat/giam 'thinking' de tra loi nhanh (dung cho chat/parse-text)."""
     if fast:
         return gemini_fast.call_fast(
-            _gemini_call_raw, GEMINI_MODEL_NAME, contents, config, _fast_state
+            lambda c, cfg: _gemini_call_raw(c, cfg, fast=True),
+            GEMINI_MODEL_NAME,
+            contents,
+            config,
+            _fast_state,
         )
 
-    return _gemini_call_raw(contents, config)[0]
+    return _gemini_call_raw(contents, config, fast=False)[0]
 
 
 def _ask_gemini_with_image(image_bytes, prompt):
