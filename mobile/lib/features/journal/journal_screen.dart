@@ -471,11 +471,11 @@ class MealSection extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                     ),
-                  ] else if (OfflineFoods.matchClassIdSync(meal.name) != null) ...[
+                  ] else ...[
                     const SizedBox(height: 8),
                     Center(
-                      child: FoodThumb(
-                        classId: OfflineFoods.matchClassIdSync(meal.name)!,
+                      child: IngredientThumb(
+                        name: meal.name,
                         size: 96,
                       ),
                     ),
@@ -722,20 +722,10 @@ class PremiumMealTile extends StatelessWidget {
                   fit: BoxFit.cover,
                 ),
               )
-            else if (OfflineFoods.matchClassIdSync(entry.name) != null)
-              FoodThumb(
-                classId: OfflineFoods.matchClassIdSync(entry.name)!,
-                size: 48,
-              )
             else
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(Icons.restaurant_rounded, color: primaryDark),
+              IngredientThumb(
+                name: entry.name,
+                size: 48,
               ),
             const SizedBox(width: 12),
             Expanded(

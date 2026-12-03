@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'auth_http.dart' as http;
 import 'core/nutrition_calc.dart';
+import 'widgets/food_thumb.dart';
 
 const Color _primary = Color(0xFF10B981);
 const Color _primaryDark = Color(0xFF059669);
@@ -500,8 +501,13 @@ class _SuggestionsCardState extends State<SuggestionsCard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
+                                  IngredientThumb(
+                                    name: '${f['name_vi'] ?? ''}',
+                                    size: 38,
+                                  ),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       '${f['name_vi']}',
@@ -510,7 +516,7 @@ class _SuggestionsCardState extends State<SuggestionsCard> {
                                       style: const TextStyle(
                                         color: _ink,
                                         fontWeight: FontWeight.w800,
-                                        fontSize: 13,
+                                        fontSize: 12.5,
                                       ),
                                     ),
                                   ),

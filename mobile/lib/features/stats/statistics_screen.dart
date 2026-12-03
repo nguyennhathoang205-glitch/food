@@ -2439,15 +2439,26 @@ class _FoodComparisonDialogState extends State<FoodComparisonDialog> {
               ],
             ),
             const SizedBox(height: 6),
-            Text(
-              '${f['name_vi'] ?? ''}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 13.5,
-                color: accent,
-              ),
+            Row(
+              children: [
+                IngredientThumb(
+                  name: '${f['name_vi'] ?? ''}',
+                  size: 38,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${f['name_vi'] ?? ''}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             Container(

@@ -740,8 +740,13 @@ class _FoodNutritionDetailSheetState extends State<_FoodNutritionDetailSheet> {
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
+                                  IngredientThumb(
+                                    name: '${ing['name'] ?? ''}',
+                                    size: 32,
+                                  ),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
                                       '${ing['name']}, ${ing['amount']}',

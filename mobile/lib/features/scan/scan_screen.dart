@@ -3346,6 +3346,21 @@ class MainDishBanner extends StatelessWidget {
       );
     }
 
+    if (IngredientPhotoResolver.assetForName(name) != null) {
+      return Container(
+        width: 60,
+        height: 60,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: primary.withValues(alpha: 0.3),
+            width: 1.4,
+          ),
+        ),
+        child: IngredientThumb(name: name, size: 60),
+      );
+    }
+
     return Container(
       width: 50,
       height: 50,

@@ -598,14 +598,25 @@ class _SmartMenuAdvisorSheetState extends State<SmartMenuAdvisorSheet> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${d['name_vi']}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: accent,
-                        ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          IngredientThumb(
+                            name: '${d['name_vi'] ?? ''}',
+                            size: 44,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '${d['name_vi']}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -673,14 +684,15 @@ class _SmartMenuAdvisorSheetState extends State<SmartMenuAdvisorSheet> {
                       children: [
                         Row(
                           children: [
-                            Icon(
-                              isRed
+                            IngredientThumb(
+                              name: '${c['name_vi'] ?? ''}',
+                              size: 36,
+                              fallbackIcon: isRed
                                   ? Icons.dangerous_rounded
                                   : Icons.warning_amber_rounded,
-                              color: col,
-                              size: 16,
+                              fallbackColor: col,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 '${c['name_vi']} (${c['calories']} kcal)',

@@ -1551,15 +1551,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                           ),
                                         ),
                                       )
-                                    else if (dishClassId != null)
+                                    else
                                       Padding(
                                         padding: const EdgeInsets.only(
                                           right: 8,
                                         ),
-                                        child: FoodThumb(
-                                          classId: dishClassId,
-                                          size: 30,
-                                        ),
+                                        child: dishClassId != null
+                                            ? FoodThumb(
+                                                classId: dishClassId,
+                                                size: 30,
+                                              )
+                                            : IngredientThumb(
+                                                name: entry.name,
+                                                size: 30,
+                                              ),
                                       ),
                                     Expanded(
                                       child: Text(
