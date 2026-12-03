@@ -1809,11 +1809,13 @@ class _ScanScreenState extends State<ScanScreen> {
                                   ),
                                 ),
                                 icon: const Icon(
-                                  Icons.kitchen_rounded,
+                                  Icons.soup_kitchen_rounded,
                                   size: 16,
                                 ),
                                 label: const Text(
-                                  'Tủ Lạnh Gợi Ý',
+                                  'Gợi Ý Nguyên Liệu',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,

@@ -429,6 +429,8 @@ class _FoodNutritionDetailSheetState extends State<_FoodNutritionDetailSheet> {
                                 width: 58,
                                 height: 58,
                                 fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    IngredientThumb(name: widget.item.title, size: 58),
                               ),
                             );
                           }
@@ -1354,9 +1356,9 @@ class _FoodExplorerHubScreenState extends State<FoodExplorerHubScreen> {
     }
 
     if (_query.trim().isNotEmpty) {
-      final q = _query.trim().toLowerCase();
+      final q = foldVietnameseText(_query.trim());
       source = source
-          .where((x) => x.title.toLowerCase().contains(q))
+          .where((x) => foldVietnameseText(x.title).contains(q))
           .toList();
     }
 
@@ -2059,6 +2061,8 @@ class _FoodExplorerHubScreenState extends State<FoodExplorerHubScreen> {
                         height: 52,
                         fit: BoxFit.cover,
                         cacheWidth: 156,
+                        errorBuilder: (_, _, _) =>
+                            IngredientThumb(name: item.title, size: 52),
                       ),
                     );
                   }

@@ -806,6 +806,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
   bool _loading = true;
   List<dynamic> _recipes = [];
   List<String> _lastDetectedFromPhoto = [];
+  String? _statusNotice;
 
   @override
   void initState() {
@@ -853,8 +854,62 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
     _fetchRecipes();
   }
 
+  List<Map<String, dynamic>> _buildOfflineFallbackRecipes() {
+    final lowerSelected = _selected.map((e) => e.toLowerCase()).toList();
+    final scored = <(int, ExplorerFoodItem)>[];
+    for (final item in kBuiltInVietnameseRecipes) {
+      final hay = [
+        item.title,
+        ...item.ingredients.map((i) => '${i['name'] ?? ''}'),
+      ].join(' ').toLowerCase();
+      var score = 0;
+      for (final kw in lowerSelected) {
+        if (kw.isNotEmpty && hay.contains(kw)) score += 2;
+        for (final token in kw.split(' ')) {
+          if (token.length >= 2 && hay.contains(token)) score += 1;
+        }
+      }
+      if (score > 0) {
+        scored.add((score, item));
+      }
+    }
+    scored.sort((a, b) => b.$1.compareTo(a.$1));
+    final picks = scored.isNotEmpty
+        ? scored.take(4).map((e) => e.$2).toList()
+        : kBuiltInVietnameseRecipes.take(3).toList();
+
+    return picks
+        .map(
+          (item) => <String, dynamic>{
+            'name_vi': item.title,
+            'cook_time_min': 20,
+            'calories': item.calories.round(),
+            'protein_g': item.proteinG,
+            'fat_g': item.fatG,
+            'carbs_g': item.carbsG,
+            'portion_g': item.baseGrams,
+            'ingredients_used': item.ingredients
+                .map((i) => '${i['name'] ?? ''}')
+                .where((s) => s.isNotEmpty)
+                .toList(),
+            'steps': item.steps,
+            'steps_short': item.steps.isNotEmpty
+                ? item.steps.first
+                : 'Sơ chế nguyên liệu, nấu chín vừa ăn.',
+            'health_note': item.sourceNote.trim().isNotEmpty
+                ? item.sourceNote
+                : 'Cân đối đạm, chất xơ và năng lượng phù hợp bữa ăn hằng ngày.',
+          },
+        )
+        .toList();
+  }
+
   Future<void> _fetchRecipes({XFile? imageFile}) async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _statusNotice = null;
+    });
+    String? notice;
     try {
       http.Response res;
       if (imageFile != null) {
@@ -873,18 +928,20 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
             filename: 'fridge.jpg',
           ),
         );
-        final streamed = await req.send();
+        final streamed = await req.send().timeout(const Duration(seconds: 25));
         res = await http.Response.fromStream(streamed);
       } else {
-        res = await http.post(
-          Uri.parse('${AppConfig.baseUrl}/api/fridge/suggest'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'user_key': AppSession.currentUserKey,
-            'ingredients': _selected.toList(),
-            'daily_goal': widget.dailyGoal,
-          }),
-        );
+        res = await http
+            .post(
+              Uri.parse('${AppConfig.baseUrl}/api/fridge/suggest'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'user_key': AppSession.currentUserKey,
+                'ingredients': _selected.toList(),
+                'daily_goal': widget.dailyGoal,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
       }
       if (res.statusCode == 200) {
         final body = jsonDecode(utf8.decode(res.bodyBytes));
@@ -901,43 +958,27 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                 ..addAll(detected);
             }
             _recipes = (body['recipes'] as List?) ?? [];
+            _statusNotice = null;
             _loading = false;
           });
           return;
         }
+      } else if (res.statusCode == 401) {
+        notice =
+            'Phiên đăng nhập hết hạn hoặc chưa đăng nhập — đang hiển thị gợi ý nhanh trên máy.';
+      } else {
+        notice = 'Máy chủ AI tạm bận (HTTP ${res.statusCode}) — đang hiển thị gợi ý nhanh.';
       }
-    } catch (_) {}
+    } catch (_) {
+      notice = imageFile != null
+          ? 'Không gửi được ảnh tới AI (kiểm tra mạng/đăng nhập) — hiển thị gợi ý theo thẻ nguyên liệu đang chọn.'
+          : 'Đang dùng gợi ý nhanh trên máy (không có kết nối AI).';
+    }
 
     if (mounted) {
       setState(() {
-        _recipes = [
-          {
-            'name_vi': 'Canh đậu hũ non cà chua nấu trứng & cơm vừa',
-            'cook_time_min': 12,
-            'calories': 395,
-            'protein_g': 22.0,
-            'fat_g': 11.0,
-            'carbs_g': 50.0,
-            'portion_g': 360,
-            'steps_short':
-                'Xào mềm cà chua, thêm nước sôi, thả đậu hũ non và khuấy nhẹ trứng.',
-            'health_note':
-                'Mềm, dễ tiêu hóa, đạm thực vật kết hợp đạm trứng lành mạnh.',
-          },
-          {
-            'name_vi': 'Ức gà áp chảo sốt tiêu chanh & bông cải luộc',
-            'cook_time_min': 15,
-            'calories': 410,
-            'protein_g': 39.0,
-            'fat_g': 8.5,
-            'carbs_g': 42.0,
-            'portion_g': 340,
-            'steps_short':
-                'Áp chảo ức gà 5 phút mỗi mặt với tiêu chanh, ăn kèm bông cải xanh luộc.',
-            'health_note':
-                'Giàu đạm nạc, tải lượng đường huyết (GL) thấp, tốt cho giảm mỡ.',
-          },
-        ];
+        _recipes = _buildOfflineFallbackRecipes();
+        _statusNotice = notice;
         _loading = false;
       });
     }
@@ -999,7 +1040,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
-                    Icons.kitchen_rounded,
+                    Icons.soup_kitchen_rounded,
                     color: primaryDark,
                   ),
                 ),
@@ -1009,7 +1050,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Chụp Nguyên Liệu & Tủ Lạnh Gợi Ý',
+                        'Gợi Ý Món Từ Nguyên Liệu',
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 16,
@@ -1017,7 +1058,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                         ),
                       ),
                       Text(
-                        'Chụp bắp cải, gà, trứng, cà chua... hoặc mở tủ lạnh -> AI gợi ý món nấu kèm công thức',
+                        'Chụp bắp cải, gà, trứng, cà chua... hoặc chọn nguyên liệu sẵn -> AI gợi ý món nấu kèm công thức',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: Color(0xFF64748B),
@@ -1151,6 +1192,28 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
               }).toList(),
             ),
             const SizedBox(height: 14),
+            if (_statusNotice != null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Text(
+                  _statusNotice!,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ],
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(28),
@@ -1235,7 +1298,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    '⏱ ${r['cook_time_min'] ?? 15}p · ${r['calories']} kcal · Đạm ${r['protein_g']}g · Béo ${r['fat_g']}g',
+                                    '⏱ ${r['cook_time_min'] ?? 15}p · ${r['calories'] ?? 400} kcal · Đạm ${r['protein_g'] ?? 24}g · Béo ${r['fat_g'] ?? 10}g',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 11.5,
@@ -1253,7 +1316,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Cách chế biến: ${r['steps_short']}',
+                          'Cách chế biến: ${(r['steps_short'] ?? (rawSteps.isNotEmpty ? rawSteps.first : 'Bấm vào thẻ để xem hướng dẫn nấu chi tiết.'))}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: Color(0xFF334155),
@@ -1261,7 +1324,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '💚 ${r['health_note']}',
+                          '💚 ${r['health_note'] ?? 'Cân đối dinh dưỡng và dễ nấu tại nhà.'}',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,

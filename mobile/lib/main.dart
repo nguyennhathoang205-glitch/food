@@ -992,10 +992,10 @@ class _FoodScanShellState extends State<FoodScanShell> {
                   ),
                   const SizedBox(width: 10),
                   otherToolBtn(
-                    icon: Icons.kitchen_rounded,
+                    icon: Icons.soup_kitchen_rounded,
                     color: const Color(0xFFEA580C),
                     bg: const Color(0xFFFFF7ED),
-                    label: 'Tủ Lạnh Gợi Ý',
+                    label: 'Gợi Ý Nguyên Liệu',
                     onTap: () => showFridgeToMealSheet(
                       context,
                       dailyGoal: profile.dailyGoal,
