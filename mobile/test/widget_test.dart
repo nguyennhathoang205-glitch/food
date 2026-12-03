@@ -292,4 +292,26 @@ void main() {
     expect(findBuiltInRecipeForDish('Bún bò Huế')?.title, contains('Bún bò'));
     expect(findBuiltInRecipeForDish('Ramen Nhật')?.steps, isNotEmpty);
   });
+
+  test('Whole dish names resolve to full dish photos instead of raw ingredients', () {
+    final cases = <(String, String)>[
+      ('Bún bò thăn nạc ít mỡ + Rau sống', 'assets/food_thumbs/12.jpg'),
+      ('Phở bò thăn trần nước trong + Nhiều hành giá', 'assets/food_thumbs/46.jpg'),
+      ('Phở gà ta ít bánh (bỏ da)', 'assets/menu_thumbs/pho_ga.jpg'),
+      ('Mì Quảng', 'assets/food_thumbs/60.jpg'),
+      ('Hủ tiếu Nam Vang (tim, gan, tôm, thịt bằm)', 'assets/food_thumbs/36.jpg'),
+      ('Bún thịt nướng nạc ít mỡ + Nhiều rau sống dưa leo', 'assets/food_thumbs/13.jpg'),
+      ('Bún mọc thịt nạc heo + Rau sống', 'assets/food_thumbs/62.jpg'),
+      ('Cơm tấm sườn bì chả trứng ốp la', 'assets/food_thumbs/26.jpg'),
+      ('Lẩu thái hải sản chua cay & mì gói', 'assets/food_thumbs/39.jpg'),
+      ('Bún tươi (100g)', 'assets/ing_thumbs/bun_tuoi.jpg'),
+      ('Bánh phở tươi (140g)', 'assets/ing_thumbs/banh_pho.jpg'),
+      ('Ổi lê tươi ít đường', 'assets/ing_thumbs/oi.jpg'),
+    ];
+    for (final c in cases) {
+      final resolved = IngredientPhotoResolver.assetForName(c.$1);
+      expect(resolved, c.$2, reason: 'Dish "${c.$1}" resolved to $resolved');
+      expect(File(resolved!).existsSync(), isTrue);
+    }
+  });
 }
