@@ -74,7 +74,9 @@ class _AuthGateState extends State<AuthGate> {
     await http.AuthSession.load();
     if (http.AuthSession.token != null) {
       try {
-        final r = await http.get(Uri.parse('$backendBaseUrl/api/auth/me'));
+        final r = await http
+            .get(Uri.parse('$backendBaseUrl/api/auth/me'))
+            .timeout(const Duration(seconds: 4));
         if (r.statusCode == 401) {
           await http.AuthSession.clear();
         }

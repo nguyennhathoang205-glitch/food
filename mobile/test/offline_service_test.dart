@@ -16,6 +16,8 @@ void main() {
   test('isNetworkError nhan dien loi mang', () {
     expect(isNetworkError(Exception('SocketException: failed')), isTrue);
     expect(isNetworkError(Exception('Failed to fetch')), isTrue);
+    expect(isNetworkError(Exception('Failed host lookup: example.com')), isTrue);
+    expect(isNetworkError(Exception('HandshakeException: Connection terminated')), isTrue);
     expect(isNetworkError(Exception('Khong luu duoc')), isFalse);
   });
 
@@ -109,6 +111,22 @@ void main() {
     expect(dets[1].x2, closeTo(1.0, 0.02));
     expect(dets[1].y1, closeTo(0.0, 0.02));
     expect(dets[1].y2, closeTo(1.0, 0.02));
+  });
+
+  test('combineFoodAndFruit uu tien Bun bo thay vi Dua va Tao thay vi Ot chuong', () {
+    final bunBoVsDua = OnDeviceDetector.combineFoodAndFruit(
+      [const OnDeviceDetection(12, 0.629, x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9)],
+      [const OnDeviceDetection(1016, 0.711, x1: 0.12, y1: 0.12, x2: 0.88, y2: 0.88)],
+    );
+    expect(bunBoVsDua.length, 1);
+    expect(bunBoVsDua.first.classId, 12);
+
+    final taoVsOtChuong = OnDeviceDetector.combineFoodAndFruit(
+      [const OnDeviceDetection(45, 0.806, x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9)],
+      [const OnDeviceDetection(1000, 0.719, x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9)],
+    );
+    expect(taoVsOtChuong.length, 1);
+    expect(taoVsOtChuong.first.classId, 1000);
   });
 }
 

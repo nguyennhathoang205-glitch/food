@@ -41,14 +41,19 @@ class OfflineFood {
       );
 }
 
-/// True neu loi la loi mang (mat ket noi, backend tat, timeout).
+/// True neu loi la loi mang (mat ket noi, backend tat, timeout, loi DNS/SSL luc song yeu).
 bool isNetworkError(Object e) {
-  final s = e.toString();
-  return s.contains('SocketException') ||
-      s.contains('ClientException') ||
-      s.contains('Failed to fetch') ||
-      s.contains('TimeoutException') ||
-      s.contains('Connection');
+  final s = e.toString().toLowerCase();
+  return s.contains('socketexception') ||
+      s.contains('clientexception') ||
+      s.contains('handshakeexception') ||
+      s.contains('httpexception') ||
+      s.contains('oserror') ||
+      s.contains('failed to fetch') ||
+      s.contains('failed host lookup') ||
+      s.contains('network is unreachable') ||
+      s.contains('timeoutexception') ||
+      s.contains('connection');
 }
 
 class OfflineFoods {

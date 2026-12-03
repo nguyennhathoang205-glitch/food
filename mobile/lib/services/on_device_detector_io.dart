@@ -312,6 +312,7 @@ class OnDeviceDetector {
     IsolateInterpreter iso,
     _PreprocessedFrame frame, {
     required int idOffset,
+    double scoreThreshold = _scoreThreshold,
   }) async {
     final outShape = interp.getOutputTensor(0).shape;
     if (outShape.length < 3) return const [];
@@ -323,7 +324,44 @@ class OnDeviceDetector {
       outShape,
       frame.meta,
       idOffset: idOffset,
+      scoreThreshold: scoreThreshold,
     );
+  }
+
+  /// Trong tai giua model mon an (0..67) va model trai cay (1000..1019) giong backend:
+  /// - Tranh truong hop thit/nuoc dung trong to bun bo, thit kho bi fruit_detector nhan nham la Dua/Vai.
+  /// - Tranh truong hop qua tao do (1000) bi food_detector nhan nham la Ot chuong (45).
+  static List<OnDeviceDetection> combineFoodAndFruit(
+    List<OnDeviceDetection> foodDets,
+    List<OnDeviceDetection> fruitDets,
+  ) {
+    final filteredFoods = <OnDeviceDetection>[];
+    for (final fd in foodDets) {
+      if (fd.classId == 45 &&
+          fruitDets.any((fr) => fr.score >= 0.55 && _iou(fd, fr) >= 0.45)) {
+        continue;
+      }
+      filteredFoods.add(fd);
+    }
+
+    final confidentDishes =
+        filteredFoods.where((d) => d.score >= 0.55).toList();
+    final keptFruits = <OnDeviceDetection>[];
+    for (final fr in fruitDets) {
+      if (confidentDishes.isNotEmpty) {
+        if (fr.score < 0.80) continue;
+        final frArea = math.max(1e-6, (fr.x2 - fr.x1) * (fr.y2 - fr.y1));
+        final insideDish = confidentDishes.any((d) {
+          final ix = math.max(0.0, math.min(d.x2, fr.x2) - math.max(d.x1, fr.x1));
+          final iy = math.max(0.0, math.min(d.y2, fr.y2) - math.max(d.y1, fr.y1));
+          return (ix * iy) / frArea > 0.35;
+        });
+        if (insideDish) continue;
+      }
+      keptFruits.add(fr);
+    }
+
+    return applyNms([...filteredFoods, ...keptFruits]);
   }
 
   static Future<List<OnDeviceDetection>> detect(Uint8List imageBytes) async {
@@ -342,14 +380,19 @@ class OnDeviceDetector {
     );
     if (frame == null) return const [];
 
-    final all = <OnDeviceDetection>[];
+    var foodDets = const <OnDeviceDetection>[];
     if (foodPair != null) {
       try {
-        all.addAll(
-          await _runSingleModel(foodPair.$1, foodPair.$2, frame, idOffset: 0),
+        foodDets = await _runSingleModel(
+          foodPair.$1,
+          foodPair.$2,
+          frame,
+          idOffset: 0,
         );
       } catch (_) {}
     }
+
+    var fruitDets = const <OnDeviceDetection>[];
     if (fruitPair != null) {
       try {
         // Neu model fruit khac kich thuoc hoac thu tu channel, tien xu ly lai cho khop.
@@ -363,19 +406,18 @@ class OnDeviceDetector {
                 () => _preprocessInIsolate(imageBytes, fW, fH, fNchw),
               );
         if (fruitFrame != null) {
-          all.addAll(
-            await _runSingleModel(
-              fruitPair.$1,
-              fruitPair.$2,
-              fruitFrame,
-              idOffset: _fruitIdOffset,
-            ),
+          fruitDets = await _runSingleModel(
+            fruitPair.$1,
+            fruitPair.$2,
+            fruitFrame,
+            idOffset: _fruitIdOffset,
+            scoreThreshold: 0.50,
           );
         }
       } catch (_) {}
     }
 
-    return applyNms(all);
+    return combineFoodAndFruit(foodDets, fruitDets);
   }
 
   static double _iou(OnDeviceDetection a, OnDeviceDetection b) {
