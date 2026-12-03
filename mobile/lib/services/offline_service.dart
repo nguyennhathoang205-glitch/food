@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/explorer_catalog_data.dart';
+
 class OfflineFood {
   final int classId;
   final String nameVi;
@@ -51,6 +53,7 @@ bool isNetworkError(Object e) {
 
 class OfflineFoods {
   static List<OfflineFood>? _cache;
+  static List<OfflineFood>? _expandedCache;
   static Map<String, int>? _normalizedNameToId;
 
   static String _normName(String s) =>
@@ -72,6 +75,47 @@ class OfflineFoods {
     }
     _normalizedNameToId = map;
     return list;
+  }
+
+  /// Nap toan bo kho 150+ mon luu san trong may (88 mon TFLite + 43 mon mo rong
+  /// + 26 cong thuc Viet) de nguoi dung chon/tim khi mat mang ma khong bi go bo.
+  static Future<List<OfflineFood>> loadAllSearchable() async {
+    final cached = _expandedCache;
+    if (cached != null) return cached;
+    final base = await load();
+    final merged = <OfflineFood>[...base];
+    final seenNames = <String>{
+      for (final f in base) foldVietnameseText(f.nameVi),
+    };
+    var synthId = 20000;
+    for (final item in [...kExtraExploreFoods, ...kBuiltInVietnameseRecipes]) {
+      final key = foldVietnameseText(item.title);
+      if (key.isEmpty || seenNames.contains(key)) continue;
+      seenNames.add(key);
+      merged.add(
+        OfflineFood(
+          classId: item.classId ?? synthId++,
+          nameVi: item.title,
+          calories: item.calories,
+          proteinG: item.proteinG,
+          fatG: item.fatG,
+          carbsG: item.carbsG,
+          portionG: item.baseGrams,
+        ),
+      );
+    }
+    _expandedCache = merged;
+    return merged;
+  }
+
+  /// Tim nhanh mon trong 88 mon TFLite theo [classId].
+  static OfflineFood? byClassIdSync(int classId) {
+    final list = _cache;
+    if (list == null) return null;
+    for (final f in list) {
+      if (f.classId == classId) return f;
+    }
+    return null;
   }
 
   /// Khop nhanh ten mon/thanh phan voi classId anh thu nho da xac minh (neu co).

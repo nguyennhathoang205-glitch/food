@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_colors.dart';
+import '../core/explorer_catalog_data.dart' show foldVietnameseText;
 import '../models/models.dart';
 import '../services/offline_service.dart';
 import '../services/offline_warnings.dart';
@@ -70,7 +71,7 @@ class _OfflineFoodSheetState extends State<_OfflineFoodSheet> {
       });
     });
 
-    OfflineFoods.load().then((foods) {
+    OfflineFoods.loadAllSearchable().then((foods) {
       if (!mounted) return;
       setState(() {
         _all = List<OfflineFood>.of(foods)
@@ -238,10 +239,10 @@ class _OfflineFoodSheetState extends State<_OfflineFoodSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _query.trim().toLowerCase();
+    final q = foldVietnameseText(_query);
     final shown = q.isEmpty
         ? _all
-        : _all.where((f) => f.nameVi.toLowerCase().contains(q)).toList();
+        : _all.where((f) => foldVietnameseText(f.nameVi).contains(q)).toList();
     final sel = _selected;
 
     return Padding(
@@ -258,14 +259,23 @@ class _OfflineFoodSheetState extends State<_OfflineFoodSheet> {
                 children: [
                   const Icon(Icons.cloud_off_rounded, color: Color(0xFFB45309)),
                   const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Chế độ offline: AI trên máy',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                        color: accent,
-                      ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Chế độ offline · AI & kho ${_all.length} món trên máy',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14.5,
+                            color: accent,
+                          ),
+                        ),
+                        const Text(
+                          'Lưu ngay không cần 3G/4G, tự đồng bộ khi có mạng lại',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -293,12 +303,13 @@ class _OfflineFoodSheetState extends State<_OfflineFoodSheet> {
                       itemCount: shown.length,
                       itemBuilder: (_, i) {
                         final f = shown[i];
-                        final on = sel?.classId == f.classId;
+                        final on = sel?.nameVi == f.nameVi &&
+                            sel?.classId == f.classId;
                         return ListTile(
                           dense: true,
                           selected: on,
                           selectedTileColor: const Color(0xFFECFDF5),
-                          leading: FoodThumb(classId: f.classId, size: 44),
+                          leading: IngredientThumb(name: f.nameVi, size: 44),
                           title: Text(
                             f.nameVi,
                             style: const TextStyle(fontWeight: FontWeight.w700),

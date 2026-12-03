@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../auth_http.dart' as http;
 
 import '../../core/app_colors.dart';
@@ -14,7 +15,8 @@ import '../../core/app_session.dart';
 import '../../core/meal_breakdown.dart';
 import '../../core/meal_slot.dart';
 import '../../models/models.dart';
-import '../../services/offline_service.dart' show OfflineFoods, isNetworkError;
+import '../../services/offline_service.dart'
+    show OfflineFood, OfflineFoods, isNetworkError;
 import '../../services/offline_warnings.dart';
 import '../../services/on_device_detector.dart';
 import '../../label_scanner.dart'
@@ -232,6 +234,8 @@ class _ScanScreenState extends State<ScanScreen> {
 
   bool loading = false;
 
+  bool forceOfflineMode = false;
+
   String? errorMessage;
 
   // Goi y mon (class id) do AI chay tren may khi mat mang.
@@ -314,9 +318,28 @@ class _ScanScreenState extends State<ScanScreen> {
       selectedMealSlot = widget.initialMealSlot!;
     }
     OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
-    OfflineFoods.load().then((_) {
+    OfflineFoods.loadAllSearchable().then((_) {
       if (mounted) setState(() {});
     });
+    _loadOfflineModePref();
+  }
+
+  Future<void> _loadOfflineModePref() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool('offline_scan_mode_v1') ?? false;
+      if (mounted && saved != forceOfflineMode) {
+        setState(() => forceOfflineMode = saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleOfflineMode(bool v) async {
+    setState(() => forceOfflineMode = v);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('offline_scan_mode_v1', v);
+    } catch (_) {}
   }
 
   // Mo man hinh ket qua offline (AI tren may + canh bao tu ho so luu san).
@@ -509,6 +532,111 @@ class _ScanScreenState extends State<ScanScreen> {
     });
   }
 
+  Future<bool> _runOnDeviceOfflineDetect() async {
+    final imgBytes = selectedImageBytes;
+    if (imgBytes == null || !OnDeviceDetector.isSupported) return false;
+
+    try {
+      final foods = await OfflineFoods.load();
+      final foodById = <int, OfflineFood>{for (final f in foods) f.classId: f};
+      final local = await OnDeviceDetector.detect(imgBytes);
+      if (local.isEmpty) {
+        if (mounted) {
+          setState(() {
+            offlineSuggestions = [];
+            offlineScores = [];
+          });
+        }
+        return false;
+      }
+
+      final imgW = (decodedImage?.width ?? 640).toDouble();
+      final imgH = (decodedImage?.height ?? 640).toDouble();
+      final builtDetections = <Detection>[];
+      final suggIds = <int>[];
+      final suggScores = <double>[];
+      final matchedFoods = <OfflineFood>[];
+
+      double sumCal = 0;
+      double sumPro = 0;
+      double sumFat = 0;
+      double sumCarb = 0;
+      int sumGrams = 0;
+
+      for (final od in local) {
+        final f = foodById[od.classId];
+        if (f == null) continue;
+        if (!suggIds.contains(f.classId)) {
+          suggIds.add(f.classId);
+          suggScores.add(od.score);
+        }
+        matchedFoods.add(f);
+        sumCal += f.calories;
+        sumPro += f.proteinG;
+        sumFat += f.fatG;
+        sumCarb += f.carbsG;
+        sumGrams += f.portionG;
+
+        builtDetections.add(
+          Detection(
+            classId: f.classId,
+            nameVi: f.nameVi,
+            nameEn: '',
+            category: f.classId >= 1000 ? 'fruit' : 'food',
+            confidence: od.score,
+            portionG: f.portionG,
+            nutrition: Nutrition(
+              calories: f.calories,
+              proteinG: f.proteinG,
+              fatG: f.fatG,
+              carbsG: f.carbsG,
+            ),
+            box: Rect.fromLTRB(
+              od.x1 * imgW,
+              od.y1 * imgH,
+              od.x2 * imgW,
+              od.y2 * imgH,
+            ),
+          ),
+        );
+      }
+
+      if (builtDetections.isEmpty) return false;
+
+      final profile = await OfflineHealth.load() ?? const <String, List<String>>{};
+      final seenWarn = <String>{};
+      final builtWarnings = <Map<String, String>>[];
+      for (final f in matchedFoods) {
+        for (final w in OfflineHealth.check(profile, f, 1.0)) {
+          if (seenWarn.add(w.message)) {
+            builtWarnings.add({'level': w.level, 'message': w.message});
+          }
+        }
+      }
+
+      if (!mounted) return false;
+      setState(() {
+        detections = builtDetections;
+        detectionScales = List<double>.filled(builtDetections.length, 1.0);
+        totalNutrition = TotalNutrition(
+          calories: double.parse(sumCal.toStringAsFixed(1)),
+          proteinG: double.parse(sumPro.toStringAsFixed(1)),
+          fatG: double.parse(sumFat.toStringAsFixed(1)),
+          carbsG: double.parse(sumCarb.toStringAsFixed(1)),
+        );
+        estimatedWeightG = sumGrams;
+        warnings = builtWarnings;
+        nutritionSource = 'offline_ai';
+        offlineSuggestions = suggIds.take(3).toList();
+        offlineScores = suggScores.take(3).toList();
+        errorMessage = null;
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> detect() async {
     if (selectedImageBytes == null) {
       return;
@@ -545,6 +673,20 @@ class _ScanScreenState extends State<ScanScreen> {
     });
 
     try {
+      if (forceOfflineMode) {
+        final ok = await _runOnDeviceOfflineDetect();
+        if (!ok && mounted) {
+          setState(() {
+            errorMessage =
+                'AI trên máy chưa chắc chắn món này (nằm ngoài 88 món cơ bản) — bạn chọn nhanh từ kho 150+ món lưu trên máy nhé.';
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openOfflinePicker();
+          });
+        }
+        return;
+      }
+
       final request = http.MultipartRequest(
         'POST',
 
@@ -563,8 +705,8 @@ class _ScanScreenState extends State<ScanScreen> {
         ),
       );
 
-      // Song yeu / mat mang: sau 30 giay chuyen sang AI tren may thay vi treo.
-      final streamed = await request.send().timeout(const Duration(seconds: 30));
+      // Song yeu / mat mang: sau 20 giay chuyen sang AI tren may thay vi treo.
+      final streamed = await request.send().timeout(const Duration(seconds: 20));
 
       final response = await http.Response.fromStream(streamed);
 
@@ -636,36 +778,18 @@ class _ScanScreenState extends State<ScanScreen> {
       widget.onScanResult?.call(data);
       OfflineHealth.sync(AppConfig.baseUrl, AppSession.currentUserKey);
     } catch (e) {
-      if (isNetworkError(e) &&
-          selectedImageBytes != null &&
-          OnDeviceDetector.isSupported) {
-        try {
-          final local = await OnDeviceDetector.detect(selectedImageBytes!);
-          final ids = <int>[];
-          final scores = <double>[];
-          for (final d in local) {
-            if (ids.contains(d.classId)) continue;
-            ids.add(d.classId);
-            scores.add(d.score);
-            if (ids.length >= 3) break;
-          }
-          offlineSuggestions = ids;
-          offlineScores = scores;
-        } catch (_) {
-          offlineSuggestions = [];
-          offlineScores = [];
-        }
+      final isNetErr = isNetworkError(e);
+      if (isNetErr) {
+        final ok = await _runOnDeviceOfflineDetect();
+        if (ok) return;
       }
+      if (!mounted) return;
       setState(() {
-        errorMessage = isNetworkError(e)
-            ? (offlineSuggestions.isNotEmpty
-                ? 'Đang offline: dùng AI trên máy để nhận diện món.'
-                : 'Không kết nối được máy chủ (mất mạng hoặc sóng yếu).')
+        errorMessage = isNetErr
+            ? 'Đang mất mạng/sóng yếu và ảnh ngoài 88 món TFLite — chạm bên dưới để chọn nhanh từ 150+ món trên máy.'
             : 'Không nhận diện được.\n$e';
       });
-
-      // Co ket qua tu AI tren may -> mo ngay, khong bat nguoi dung bam them nut.
-      if (isNetworkError(e) && offlineSuggestions.isNotEmpty) {
+      if (isNetErr) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _openOfflinePicker();
         });
@@ -1101,6 +1225,9 @@ class _ScanScreenState extends State<ScanScreen> {
         : 250;
     if (nutritionSource == 'gemini') {
       return 'Ước tính bởi Gemini Vision cho khẩu phần ~$currentGrams g (~$kcalPer100g kcal/100g) · Chỉnh gram ở thanh trượt bên dưới';
+    }
+    if (nutritionSource == 'offline_ai') {
+      return 'AI TFLite trên máy (Offline) · Khẩu phần ~$currentGrams g (~$kcalPer100g kcal/100g) · Không cần mạng';
     }
     return 'Tính theo chuẩn ~$kcalPer100g kcal/100g × khẩu phần ~$currentGrams g · Chỉnh gram ở thanh trượt bên dưới';
   }
@@ -1748,7 +1875,68 @@ class _ScanScreenState extends State<ScanScreen> {
 
                         enabled: selectedImageBytes != null && !loading,
 
+                        isOfflineMode: forceOfflineMode,
+
                         onTap: detect,
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: forceOfflineMode
+                              ? const Color(0xFFECFDF5)
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: forceOfflineMode
+                                ? const Color(0xFF6EE7B7)
+                                : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              forceOfflineMode
+                                  ? Icons.offline_bolt_rounded
+                                  : Icons.wifi_off_rounded,
+                              size: 18,
+                              color: forceOfflineMode
+                                  ? primaryDark
+                                  : const Color(0xFF64748B),
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Chế độ Offline (AI trên máy)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: accent,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Không cần 3G/4G · Quét tức thì từ 88 món TFLite + kho 150+ món',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch.adaptive(
+                              value: forceOfflineMode,
+                              activeTrackColor: primary,
+                              onChanged: _toggleOfflineMode,
+                            ),
+                          ],
+                        ),
                       ),
                       if (!hasScanResult) ...[
                         const SizedBox(height: 10),
@@ -1846,9 +2034,9 @@ class _ScanScreenState extends State<ScanScreen> {
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           onPressed: _openOfflinePicker,
-                          icon: const Icon(Icons.cloud_off_rounded, size: 18),
+                          icon: const Icon(Icons.offline_pin_rounded, size: 18),
                           label: const Text(
-                            'Không có mạng? Chọn món thủ công (offline)',
+                            'Chọn / Tìm món trong 150+ món trên máy (Offline)',
                           ),
                         ),
                       ],
@@ -1878,11 +2066,39 @@ class _ScanScreenState extends State<ScanScreen> {
                           geminiMainDish != null &&
                           geminiMainDish!.isNotEmpty,
 
+                      isOffline: nutritionSource == 'offline_ai',
+
                       imageBytes: selectedImageBytes,
 
                       matchedClassId: mainDishIndex != null
                           ? detections[mainDishIndex!].classId
                           : OfflineFoods.matchClassIdSync(mainDishDisplayName),
+                    ),
+                  ),
+                ),
+
+              if (hasScanResult && nutritionSource == 'offline_ai')
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    child: OutlinedButton.icon(
+                      onPressed: _openOfflinePicker,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFB45309),
+                        backgroundColor: const Color(0xFFFFFBEB),
+                        side: const BorderSide(color: Color(0xFFFDE68A)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: const Text(
+                        'Chưa đúng món? Chọn từ 150+ món lưu trên máy (Offline)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -3186,6 +3402,7 @@ class HeroImageBlock extends StatelessWidget {
 class AnalyzeButton extends StatelessWidget {
   final bool loading;
   final bool enabled;
+  final bool isOfflineMode;
 
   final VoidCallback onTap;
 
@@ -3193,6 +3410,7 @@ class AnalyzeButton extends StatelessWidget {
     super.key,
     required this.loading,
     required this.enabled,
+    this.isOfflineMode = false,
     required this.onTap,
   });
 
@@ -3218,12 +3436,22 @@ class AnalyzeButton extends StatelessWidget {
                   strokeWidth: 2,
                 ),
               )
-            : const Icon(Icons.auto_awesome_rounded),
+            : Icon(
+                isOfflineMode
+                    ? Icons.offline_bolt_rounded
+                    : Icons.auto_awesome_rounded,
+              ),
 
-        label: Text(loading ? 'Đang phân tích...' : 'Nhận diện món ăn'),
+        label: Text(
+          loading
+              ? 'Đang phân tích...'
+              : (isOfflineMode
+                    ? 'Quét Offline trên máy (không cần mạng)'
+                    : 'Nhận diện món ăn'),
+        ),
 
         style: FilledButton.styleFrom(
-          backgroundColor: primary,
+          backgroundColor: isOfflineMode ? const Color(0xFF0F766E) : primary,
 
           foregroundColor: Colors.white,
 
@@ -3252,6 +3480,7 @@ class MainDishBanner extends StatelessWidget {
   // khong gioi han 68 class YOLO). False neu phai fallback ve ten thanh
   // phan co confidence cao nhat cua YOLO (Gemini loi/het quota).
   final bool fromGemini;
+  final bool isOffline;
   final Uint8List? imageBytes;
   final int? matchedClassId;
 
@@ -3261,6 +3490,7 @@ class MainDishBanner extends StatelessWidget {
     required this.confidence,
     required this.componentCount,
     this.fromGemini = false,
+    this.isOffline = false,
     this.imageBytes,
     this.matchedClassId,
   });
@@ -3434,6 +3664,7 @@ class MainDishBanner extends StatelessWidget {
                 Text(
                   [
                     if (fromGemini) '✨ Gemini Vision AI',
+                    if (isOffline) '⚡ AI TFLite trên máy (Offline)',
                     if (!fromGemini) 'Độ tin cậy ${(confidence * 100).round()}%',
                     if (componentCount > 1) '$componentCount thành phần trong mâm',
                   ].join(' · '),
