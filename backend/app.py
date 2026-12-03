@@ -3521,22 +3521,41 @@ def fridge_suggest_endpoint():
     elif isinstance(raw_ings, str) and raw_ings.strip():
         ingredients = [x.strip() for x in raw_ings.split(",") if x.strip()]
 
-    # Neu nguoi dung chup anh tu lanh va co Gemini Vision -> nhan dien nguyen lieu
+    # Neu nguoi dung chup anh nguyen lieu roi (bap cai, ga, trung...) hoac anh tu lanh -> nhan dien va goi y mon
+    ai_recipes = []
     if "image" in request.files and GEMINI_API_KEYS:
         try:
             f = request.files["image"]
             img_bytes = jpeg_for_gemini(f.read())
             if img_bytes:
-                extracted = _gemini_call(
-                    [
-                        types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-                        "Liệt kê các nguyên liệu thực phẩm nhìn thấy trong ảnh này bằng tiếng Việt, cách nhau bởi dấu phẩy (ngắn gọn).",
-                    ]
+                fridge_prompt = (
+                    "Đây là ảnh nguyên liệu thực phẩm (bắp cải, thịt gà, trứng, cà chua, cá...) hoặc tủ lạnh.\n"
+                    "Hãy nhận diện TẤT CẢ nguyên liệu nhìn thấy và gợi ý 3 món Việt dễ nấu từ chính các nguyên liệu đó.\n"
+                    "Trả về ĐÚNG 1 JSON object:\n"
+                    '{"detected_ingredients": ["Bắp cải", "Thịt gà"], '
+                    '"recipes": [{"name_vi": "...", "cook_time_min": 15, "calories": 410, '
+                    '"protein_g": 30, "fat_g": 12, "carbs_g": 45, "portion_g": 350, '
+                    '"ingredients_used": ["150g ..."], '
+                    '"steps_short": "Tóm tắt 1 câu cách nấu", '
+                    '"steps": ["B1: ...", "B2: ...", "B3: ..."], '
+                    '"health_note": "Lưu ý dinh dưỡng ngắn"}]}'
                 )
-                if extracted and extracted.strip():
-                    ingredients.extend([x.strip() for x in extracted.strip().split(",") if x.strip()])
-        except Exception:
-            pass
+                raw = _gemini_call(
+                    [types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"), fridge_prompt],
+                    {"response_mime_type": "application/json"},
+                )
+                if raw and raw.strip():
+                    cleaned = raw.strip().strip("`")
+                    if cleaned.lower().startswith("json"):
+                        cleaned = cleaned[4:].strip()
+                    parsed = json.loads(cleaned)
+                    if isinstance(parsed, dict):
+                        det = [str(x).strip() for x in (parsed.get("detected_ingredients") or []) if str(x).strip()]
+                        # Giu uu tien nguyen lieu moi chup len dau
+                        ingredients = det + [x for x in ingredients if x.lower() not in {d.lower() for d in det}]
+                        ai_recipes = [r for r in (parsed.get("recipes") or []) if isinstance(r, dict) and r.get("name_vi")]
+        except Exception as e:
+            print(f"[fridge/suggest] fallback bank: {e}")
 
     hp = health_rules.load_profile(user_key)
     conds = hp.get("conditions", []) if isinstance(hp, dict) else []
@@ -3547,6 +3566,7 @@ def fridge_suggest_endpoint():
         daily_goal=daily_goal,
         user_conditions=conds,
         user_allergies=alls,
+        extra_recipes=ai_recipes,
     )
     return jsonify({"status": "ok", **res})
 

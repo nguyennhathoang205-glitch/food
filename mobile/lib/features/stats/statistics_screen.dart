@@ -7,10 +7,13 @@ import '../../core/app_colors.dart';
 import '../../core/app_config.dart';
 import '../../core/app_session.dart';
 import '../../core/day_stats.dart';
+import '../../core/explorer_catalog_data.dart';
 import '../../core/nutrition_calc.dart';
 import '../../models/models.dart';
 import '../../more_extras.dart' show showHealthProfileDialog;
 import '../../services/meal_service.dart';
+import '../../widgets/food_thumb.dart';
+import '../explore/food_explorer_hub.dart' show showFoodNutritionDetailSheet;
 
 // ============================================================
 // STATISTICS SCREEN
@@ -1181,6 +1184,71 @@ class _WeeklyMealPlanSheetState extends State<WeeklyMealPlanSheet> {
     }
   }
 
+  Future<void> _openWeeklyDishDetail(
+    Map<String, dynamic> m,
+    List<String> shoppingList,
+    List<String> recipeSteps,
+  ) async {
+    final name = '${m['name_vi'] ?? 'Món ăn'}';
+    final builtIn = findBuiltInRecipeForDish(name);
+    final portionG = (m['portion_g'] as num?)?.toInt() ?? 350;
+    final cal = (m['calories'] as num?)?.toDouble() ?? 400;
+    final pro = (m['protein_g'] as num?)?.toDouble() ?? 24;
+    final fat = (m['fat_g'] as num?)?.toDouble() ?? 12;
+    final carb = (m['carbs_g'] as num?)?.toDouble() ?? 48;
+
+    final ingList = builtIn != null && builtIn.ingredients.isNotEmpty
+        ? builtIn.ingredients
+        : shoppingList
+            .map((s) => <String, dynamic>{'name': s, 'amount': ''})
+            .toList();
+    final steps = builtIn != null && builtIn.steps.isNotEmpty
+        ? builtIn.steps
+        : recipeSteps;
+
+    final item = ExplorerFoodItem(
+      id: 'weekly_${name.hashCode}',
+      title: name,
+      category: 'recipe',
+      classId: builtIn?.classId,
+      assetPath:
+          builtIn?.assetPath ?? IngredientPhotoResolver.assetForName(name),
+      baseGrams: portionG,
+      calories: cal,
+      proteinG: pro,
+      fatG: fat,
+      carbsG: carb,
+      ingredients: ingList,
+      steps: steps,
+      sourceNote:
+          'Gợi ý từ Thực đơn 7 ngày FoodScan AI — kèm hướng dẫn nấu & định lượng chuẩn',
+    );
+
+    await showFoodNutritionDetailSheet(
+      context,
+      item: item,
+      initialMealSlot: '${m['meal_type'] ?? 'Bữa trưa'}',
+      userWeightKg: 65.0,
+      onAddMeal: (entry) async {
+        if (widget.onAddMeal != null) {
+          await widget.onAddMeal!(entry);
+        } else {
+          await MealService.createMealLog(
+            userKey: AppSession.currentUserKey,
+            foodName: entry.name,
+            mealType: entry.mealType,
+            portionG: entry.portionG,
+            calories: entry.calories,
+            proteinG: entry.proteinG,
+            fatG: entry.fatG,
+            carbsG: entry.carbsG,
+            baseUrl: AppConfig.baseUrl,
+          );
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final days = (_plan?['days'] as List?) ?? [];
@@ -1581,68 +1649,82 @@ class _WeeklyMealPlanSheetState extends State<WeeklyMealPlanSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${m['meal_type']}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: primaryDark,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${m['name_vi']}',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: accent,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '~${m['portion_g']}g · ${m['calories']} kcal (P: ${m['protein_g']}g · F: ${m['fat_g']}g · C: ${m['carbs_g']}g)',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ],
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openWeeklyDishDetail(
+                              m,
+                              shoppingList,
+                              recipeSteps,
+                            ),
+                            child: Row(
+                              children: [
+                                IngredientThumb(
+                                  name: '${m['name_vi'] ?? ''}',
+                                  size: 46,
                                 ),
-                              ),
-                              if (mIdx < 3)
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'Đổi món khác cho bữa này',
-                                  color: const Color(0xFF0284C7),
-                                  onPressed: () {
-                                    _dayVariationSeeds[_selectedDay] =
-                                        (_dayVariationSeeds[_selectedDay] ??
-                                            0) +
-                                        1;
-                                    _applyLocalCustomizationForDay(
-                                      _selectedDay,
-                                      singleMealIdxToSwap: mIdx,
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.autorenew_rounded,
-                                    size: 20,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${m['meal_type']} · Bấm để xem cách nấu',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: primaryDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${m['name_vi']}',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: accent,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '~${m['portion_g']}g · ${m['calories']} kcal (P: ${m['protein_g']}g · F: ${m['fat_g']}g · C: ${m['carbs_g']}g)',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: 'Ghi món này vào nhật ký hôm nay',
-                                color: primary,
-                                onPressed: () => _logMeal(m),
-                                icon: const Icon(Icons.add_circle_rounded),
-                              ),
-                            ],
+                                if (mIdx < 3)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: 'Đổi món khác cho bữa này',
+                                    color: const Color(0xFF0284C7),
+                                    onPressed: () {
+                                      _dayVariationSeeds[_selectedDay] =
+                                          (_dayVariationSeeds[_selectedDay] ??
+                                              0) +
+                                          1;
+                                      _applyLocalCustomizationForDay(
+                                        _selectedDay,
+                                        singleMealIdxToSwap: mIdx,
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.autorenew_rounded,
+                                      size: 20,
+                                    ),
+                                  ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'Ghi món này vào nhật ký hôm nay',
+                                  color: primary,
+                                  onPressed: () => _logMeal(m),
+                                  icon: const Icon(Icons.add_circle_rounded),
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 8),
                           InkWell(

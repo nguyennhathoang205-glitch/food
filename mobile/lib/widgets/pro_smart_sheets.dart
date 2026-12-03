@@ -7,7 +7,12 @@ import '../auth_http.dart' as http;
 import '../core/app_colors.dart';
 import '../core/app_config.dart';
 import '../core/app_session.dart';
+import '../core/explorer_catalog_data.dart';
+import '../core/meal_slot.dart';
+import '../features/explore/food_explorer_hub.dart'
+    show showFoodNutritionDetailSheet;
 import '../models/models.dart';
+import 'food_thumb.dart';
 import 'meal_slot_picker.dart';
 
 // ============================================================
@@ -780,22 +785,27 @@ class FridgeToMealSheet extends StatefulWidget {
 
 class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
   static const List<String> _allIngredients = [
-    'Trứng gà',
+    'Bắp cải',
     'Ức gà',
+    'Thịt bò',
+    'Thịt heo nạc',
+    'Trứng gà',
     'Đậu hũ',
     'Cà chua',
     'Bông cải xanh',
     'Rau cải',
     'Cá phi lê',
-    'Thịt heo nạc',
     'Tôm tươi',
+    'Mướp đắng',
+    'Bí đỏ',
     'Nấm đông cô',
   ];
 
-  final Set<String> _selected = {'Trứng gà', 'Đậu hũ', 'Cà chua', 'Ức gà'};
+  final Set<String> _selected = {'Bắp cải', 'Ức gà', 'Trứng gà', 'Cà chua'};
   final TextEditingController _customIngCtrl = TextEditingController();
   bool _loading = true;
   List<dynamic> _recipes = [];
+  List<String> _lastDetectedFromPhoto = [];
 
   @override
   void initState() {
@@ -809,11 +819,14 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
     super.dispose();
   }
 
-  Future<void> _pickFridgePhoto() async {
+  Future<void> _pickFridgePhoto([
+    ImageSource source = ImageSource.gallery,
+  ]) async {
     final picker = ImagePicker();
     final xfile = await picker.pickImage(
-      source: ImageSource.gallery,
+      source: source,
       imageQuality: 85,
+      maxWidth: 1280,
     );
     if (xfile != null) {
       await _fetchRecipes(imageFile: xfile);
@@ -882,7 +895,10 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
               .toList();
           setState(() {
             if (imageFile != null && detected != null && detected.isNotEmpty) {
-              _selected.addAll(detected);
+              _lastDetectedFromPhoto = detected;
+              _selected
+                ..clear()
+                ..addAll(detected);
             }
             _recipes = (body['recipes'] as List?) ?? [];
             _loading = false;
@@ -993,7 +1009,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Gợi Ý Món Nấu Từ Tủ Lạnh (Fridge AI)',
+                        'Chụp Nguyên Liệu & Tủ Lạnh Gợi Ý',
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 16,
@@ -1001,7 +1017,7 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                         ),
                       ),
                       Text(
-                        'Chọn nguyên liệu sẵn có tại nhà -> Gợi ý món Việt 15 phút chuẩn dinh dưỡng',
+                        'Chụp bắp cải, gà, trứng, cà chua... hoặc mở tủ lạnh -> AI gợi ý món nấu kèm công thức',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: Color(0xFF64748B),
@@ -1016,10 +1032,71 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
             Row(
               children: [
                 Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickFridgePhoto(ImageSource.camera),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primaryDark,
+                      backgroundColor: const Color(0xFFECFDF5),
+                      side: const BorderSide(color: Color(0xFF6EE7B7)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.camera_alt_rounded, size: 17),
+                    label: const Text(
+                      'Chụp nguyên liệu',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickFridgePhoto(ImageSource.gallery),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: accent,
+                      backgroundColor: const Color(0xFFF8FAFC),
+                      side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.photo_library_rounded, size: 17),
+                    label: const Text(
+                      'Chọn ảnh có sẵn',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_lastDetectedFromPhoto.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Text(
+                  '✨ AI vừa nhận từ ảnh: ${_lastDetectedFromPhoto.join(", ")}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF047857),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
                   child: TextField(
                     controller: _customIngCtrl,
                     decoration: InputDecoration(
-                      hintText: 'Nhập thêm nguyên liệu khác (cách nhau dấu phẩy)...',
+                      hintText: 'Nhập thêm nguyên liệu (vd: bắp cải, gà, trứng)...',
                       hintStyle: const TextStyle(fontSize: 11.5),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -1034,11 +1111,6 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                IconButton.filledTonal(
-                  tooltip: 'Chụp/Tải ảnh Tủ lạnh để AI tự nhận diện nguyên liệu',
-                  onPressed: _pickFridgePhoto,
-                  icon: const Icon(Icons.camera_alt_rounded, size: 19),
-                ),
                 IconButton.filled(
                   tooltip: 'Thêm & Gợi ý món nấu',
                   onPressed: _addCustomIngredientsFromText,
@@ -1086,91 +1158,134 @@ class _FridgeToMealSheetState extends State<FridgeToMealSheet> {
               )
             else
               ..._recipes.whereType<Map<String, dynamic>>().map((r) {
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
+                final title = '${r['name_vi'] ?? 'Món tự nấu'}';
+                final rawSteps = ((r['steps'] as List?) ?? [])
+                    .map((e) => '$e')
+                    .where((s) => s.trim().isNotEmpty)
+                    .toList();
+                final rawIngs = ((r['ingredients_used'] as List?) ?? [])
+                    .map((e) => <String, dynamic>{'name': '$e', 'amount': ''})
+                    .toList();
+                return InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    final matched = findBuiltInRecipeForDish(title);
+                    final item = matched ??
+                        ExplorerFoodItem(
+                          id: 'fridge_${title.hashCode}',
+                          title: title,
+                          category: 'recipe',
+                          assetPath: IngredientPhotoResolver.assetForName(title),
+                          baseGrams:
+                              (r['portion_g'] as num?)?.toInt() ?? 350,
+                          calories:
+                              (r['calories'] as num?)?.toDouble() ?? 400,
+                          proteinG:
+                              (r['protein_g'] as num?)?.toDouble() ?? 28,
+                          fatG: (r['fat_g'] as num?)?.toDouble() ?? 10,
+                          carbsG: (r['carbs_g'] as num?)?.toDouble() ?? 45,
+                          ingredients: rawIngs,
+                          steps: rawSteps.isNotEmpty
+                              ? rawSteps
+                              : ['${r['steps_short'] ?? 'Chế biến chín vừa ăn.'}'],
+                        );
+                    showFoodNutritionDetailSheet(
+                      context,
+                      item: item,
+                      initialMealSlot: MealSlot.forTime(DateTime.now()),
+                      userWeightKg: 65,
+                      onAddMeal: widget.onAddMeal ??
+                          (entry) async {
+                            await http.post(
+                              Uri.parse('${AppConfig.baseUrl}/api/meals'),
+                              headers: {'Content-Type': 'application/json'},
+                              body: jsonEncode(
+                                entry.toJson(AppSession.currentUserKey),
+                              ),
+                            );
+                          },
+                    );
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            IngredientThumb(name: title, size: 48),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 14,
+                                      color: accent,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '⏱ ${r['cook_time_min'] ?? 15}p · ${r['calories']} kcal · Đạm ${r['protein_g']}g · Béo ${r['fat_g']}g',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 11.5,
+                                      color: primaryDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(8),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Color(0xFF94A3B8),
                             ),
-                            child: Text(
-                              '⏱ ${r['cook_time_min'] ?? 15} phút',
-                              style: const TextStyle(
-                                color: primaryDark,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w900,
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Cách chế biến: ${r['steps_short']}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '💚 ${r['health_note']}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF047857),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 34,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _logRecipe(r),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text(
+                              'Nấu món này & Lưu vào bữa ăn',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            '${r['calories']} kcal · Đạm ${r['protein_g']}g · Béo ${r['fat_g']}g',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11.5,
-                              color: accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${r['name_vi']}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: accent,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Cách chế biến: ${r['steps_short']}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: Color(0xFF334155),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '💚 ${r['health_note']}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF047857),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 34,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _logRecipe(r),
-                          icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text(
-                            'Nấu món này & Lưu vào bữa ăn',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               }),

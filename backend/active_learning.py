@@ -1266,7 +1266,84 @@ _FRIDGE_RECIPE_BANK: list[dict[str, Any]] = [
         "portion_g": 340,
         "ingredients_used": ["150g Ức gà", "100g Bông cải xanh", "1/2 củ Khoai lang / Cơm vừa"],
         "steps_short": "Ướp ức gà với tiêu & chút muối, áp chảo chống dính 5p mỗi mặt. Luộc bông cải xanh 3p.",
+        "steps": [
+            "B1: Khứa nhẹ ức gà, ướp với tiêu đen, tỏi băm và chút nước cốt chanh 10 phút.",
+            "B2: Áp chảo lửa vừa 4-5 phút mỗi mặt cho chín mọng bên trong.",
+            "B3: Luộc bông cải xanh 3 phút giữ độ giòn và dùng kèm cơm/khoai lang.",
+        ],
         "health_note": "Giàu đạm nạc, chỉ số đường huyết (GL) thấp, rất tốt cho giảm mỡ & tiểu đường.",
+    },
+    {
+        "name_vi": "Bắp cải xào trứng cà chua thanh đạm",
+        "match_keys": ["bắp cải", "trứng", "cà chua", "hành", "rau"],
+        "cook_time_min": 12,
+        "calories": 285,
+        "protein_g": 15.0,
+        "fat_g": 12.0,
+        "carbs_g": 29.0,
+        "portion_g": 320,
+        "ingredients_used": ["200g Bắp cải thái sợi", "2 quả Trứng gà", "1 quả Cà chua", "Tỏi & hành lá"],
+        "steps_short": "Phi thơm tỏi, xào bắp cải với cà chua lửa lớn 3 phút rồi rưới trứng đánh tan đảo đều.",
+        "steps": [
+            "B1: Bắp cải rửa sạch thái sợi vừa ăn, cà chua bổ múi cau, đập 2 quả trứng đánh nhẹ.",
+            "B2: Xào nhanh bắp cải và cà chua với 1 thìa nhỏ dầu thực vật trên lửa lớn 3 phút.",
+            "B3: Rưới trứng vào đảo tơi thêm 1-2 phút cho chín đều, rắc hành tiêu.",
+        ],
+        "health_note": "Giàu chất xơ từ bắp cải, ít calo, hỗ trợ tiêu hóa và kiểm soát cân nặng.",
+    },
+    {
+        "name_vi": "Canh bắp cải cuộn thịt băm thanh ngọt",
+        "match_keys": ["bắp cải", "thịt heo", "thịt", "cà rốt", "nấm", "hành"],
+        "cook_time_min": 20,
+        "calories": 310,
+        "protein_g": 24.0,
+        "fat_g": 11.0,
+        "carbs_g": 28.0,
+        "portion_g": 360,
+        "ingredients_used": ["6 lá Bắp cải to", "120g Thịt nạc băm", "Mộc nhĩ / nấm hương", "Hành lá chần"],
+        "steps_short": "Chần mềm lá bắp cải, cuộn nhân thịt băm mộc nhĩ, buộc hành rồi thả vào nồi nước dùng ninh 12 phút.",
+        "steps": [
+            "B1: Tách từng lá bắp cải, chần nước sôi 1 phút cho mềm dẻo rồi vớt ngâm nước mát.",
+            "B2: Trộn thịt băm với mộc nhĩ, hành tím, tiêu rồi gói gọn vào lá bắp cải, cột bằng cọng hành.",
+            "B3: Đun sôi nước dùng, thả các cuộn bắp cải vào nấu lửa vừa 12 phút cho chín ngọt.",
+        ],
+        "health_note": "Không dầu chiên rán, thanh mát dạ dày và rất ít chất béo bão hòa.",
+    },
+    {
+        "name_vi": "Gà xào sả ớt & bắp cải luộc",
+        "match_keys": ["gà", "ức gà", "bắp cải", "sả", "ớt", "rau"],
+        "cook_time_min": 18,
+        "calories": 430,
+        "protein_g": 36.0,
+        "fat_g": 13.0,
+        "carbs_g": 42.0,
+        "portion_g": 360,
+        "ingredients_used": ["160g Thịt gà chặt miếng", "150g Bắp cải", "Sả ớt băm", "2/3 chén Cơm"],
+        "steps_short": "Xào săn thịt gà với sả băm và ớt trên lửa vừa 10 phút, ăn kèm bắp cải luộc.",
+        "steps": [
+            "B1: Ướp gà với sả ớt băm, tỏi, nghệ và chút nước mắm 15 phút.",
+            "B2: Xào thịt gà trên chảo nóng đến khi săn chắc, dậy mùi thơm sả.",
+            "B3: Luộc bắp cải ăn kèm giúp giảm ngấy và bổ sung chất xơ.",
+        ],
+        "health_note": "Giàu đạm, làm ấm bụng, cân bằng giữa đạm gia cầm và rau xanh.",
+    },
+    {
+        "name_vi": "Gà luộc lá chanh & gỏi bắp cải rau răm",
+        "match_keys": ["gà", "ức gà", "bắp cải", "cà rốt", "chanh", "rau"],
+        "cook_time_min": 22,
+        "calories": 405,
+        "protein_g": 35.0,
+        "fat_g": 10.5,
+        "carbs_g": 41.0,
+        "portion_g": 350,
+        "ingredients_used": ["160g Thịt gà xé", "140g Bắp cải & cà rốt thái sợi", "Lá chanh, rau răm, chanh"],
+        "steps_short": "Luộc gà với gừng chín mềm rồi xé phay, trộn cùng bắp cải thái sợi, cà rốt, rau răm và nước mắm chanh.",
+        "steps": [
+            "B1: Luộc thịt gà chín với gừng và xíu muối, xé miếng vừa ăn.",
+            "B2: Bào mỏng bắp cải, cà rốt rồi trộn đều cùng gà xé, rau răm và nước sốt chanh tỏi.",
+            "B3: Rắc lá chanh thái chỉ lên trên cho thơm.",
+        ],
+        "health_note": "Gỏi thanh mát ít dầu mỡ, giàu vitamin C và đạm dễ hấp thu.",
     },
     {
         "name_vi": "Canh đậu hũ non cà chua nấu trứng & cơm gạo lứt/trắng",
@@ -1279,6 +1356,11 @@ _FRIDGE_RECIPE_BANK: list[dict[str, Any]] = [
         "portion_g": 360,
         "ingredients_used": ["2 quả Trứng gà", "1 bìa Đậu hũ non", "2 quả Cà chua", "2/3 chén Cơm"],
         "steps_short": "Xào mềm cà chua với 1 thìa nhỏ dầu ô-liu, thêm nước sôi, thả đậu hũ non và khuấy nhẹ trứng.",
+        "steps": [
+            "B1: Cà chua thái múi xào mềm với hành tím cho ra màu đỏ đẹp.",
+            "B2: Đổ 400ml nước đun sôi, nhẹ tay thả đậu hũ non cắt khối vào.",
+            "B3: Rưới trứng đánh tan theo vòng tròn, nêm nhạt và rắc hành ngò.",
+        ],
         "health_note": "Mềm, dễ tiêu hóa, đạm thực vật kết hợp đạm trứng lành mạnh cho dạ dày & mỡ máu.",
     },
     {
@@ -1292,6 +1374,11 @@ _FRIDGE_RECIPE_BANK: list[dict[str, Any]] = [
         "portion_g": 350,
         "ingredients_used": ["150g Cá phi lê", "Gừng sợi & hành lá", "150g Rau cải luộc", "2/3 chén Cơm"],
         "steps_short": "Xếp gừng và nấm lên cá, hấp cách thủy 12 phút với 1 thìa xì dầu giảm mặn.",
+        "steps": [
+            "B1: Thấm khô cá phi lê, ướp gừng thái chỉ, tiêu và 1 muỗng xì dầu.",
+            "B2: Hấp cách thủy 12 phút cho cá chín trắng ngọt thịt, rắc hành lá chẻ.",
+            "B3: Luộc nhanh rau cải xanh ăn kèm.",
+        ],
         "health_note": "Giàu Omega-3, không dầu chiên rán, tối ưu cho người rối loạn mỡ máu và tim mạch.",
     },
     {
@@ -1305,7 +1392,45 @@ _FRIDGE_RECIPE_BANK: list[dict[str, Any]] = [
         "portion_g": 350,
         "ingredients_used": ["120g Thịt thăn nạc", "80g Nấm tươi", "100g Rau củ", "2/3 chén Cơm"],
         "steps_short": "Trần sơ rau củ, đảo nhanh thịt thăn và nấm trên lửa lớn với tỏi đập dập.",
+        "steps": [
+            "B1: Thái mỏng thịt thăn, ướp tỏi và tiêu 10 phút; chần sơ bông cải, cà rốt.",
+            "B2: Xào săn thịt thăn 2 phút rồi cho nấm và rau củ vào đảo đều lửa lớn.",
+        ],
         "health_note": "Đủ chất xơ hòa tan từ nấm giúp làm chậm hấp thu đường và cholesterol.",
+    },
+    {
+        "name_vi": "Bò xào bông cải xanh & cà rốt",
+        "match_keys": ["thịt bò", "bò", "bông cải", "cà rốt", "hành tây"],
+        "cook_time_min": 14,
+        "calories": 435,
+        "protein_g": 33.0,
+        "fat_g": 13.0,
+        "carbs_g": 46.0,
+        "portion_g": 350,
+        "ingredients_used": ["120g Thịt thăn bò", "120g Bông cải xanh", "50g Cà rốt", "Tỏi & 2/3 chén Cơm"],
+        "steps_short": "Chần sơ bông cải & cà rốt 2 phút, áp chảo bò chín tái rồi đảo chung trên lửa lớn.",
+        "steps": [
+            "B1: Chần bông cải xanh và cà rốt trong nước sôi 2 phút rồi xả nước mát để giữ màu xanh.",
+            "B2: Xào thịt bò thái mỏng trên lửa lớn 1.5 phút cho mềm rồi cho rau vào đảo 30 giây.",
+        ],
+        "health_note": "Giàu sắt, kẽm và vitamin C giúp tăng đề kháng và phục hồi cơ bắp.",
+    },
+    {
+        "name_vi": "Đậu hũ nhồi thịt sốt cà chua",
+        "match_keys": ["đậu hũ", "thịt heo", "thịt", "cà chua", "hành"],
+        "cook_time_min": 22,
+        "calories": 460,
+        "protein_g": 27.0,
+        "fat_g": 18.0,
+        "carbs_g": 47.0,
+        "portion_g": 360,
+        "ingredients_used": ["2 bìa Đậu hũ", "90g Thịt nạc băm", "2 quả Cà chua", "Mộc nhĩ & 2/3 chén Cơm"],
+        "steps_short": "Khoét nhẹ đậu hũ nhồi nhân thịt băm mộc nhĩ, áp chảo vàng rồi om sốt cà chua 8 phút.",
+        "steps": [
+            "B1: Trộn thịt băm, mộc nhĩ, hành tím và tiêu nhồi vào giữa miếng đậu hũ.",
+            "B2: Áp chảo nhẹ mặt nhân thịt cho se lại rồi cho vào sốt cà chua nấu chín mềm.",
+        ],
+        "health_note": "Kết hợp cân bằng giữa đạm đậu nành và đạm động vật.",
     },
     {
         "name_vi": "Tôm tươi rim nhạt thịt nạc & canh bầu/bí xanh",
@@ -1318,7 +1443,62 @@ _FRIDGE_RECIPE_BANK: list[dict[str, Any]] = [
         "portion_g": 350,
         "ingredients_used": ["100g Tôm tươi", "50g Thịt nạc", "1 tô Canh bí xanh", "2/3 chén Cơm"],
         "steps_short": "Áp chảo tôm với chút hành tỏi cho săn, nêm nhạt. Nấu canh bí xanh thanh mát.",
+        "steps": [
+            "B1: Làm sạch tôm, rim nhanh với chút thịt nạc băm và hành tím đến khi săn ráo.",
+            "B2: Nấu canh bí xanh thanh mát ít muối ăn kèm.",
+        ],
         "health_note": "Đạm sinh học cao, ít chất béo bão hòa.",
+    },
+    {
+        "name_vi": "Mướp đắng (khổ qua) xào trứng thanh nhiệt",
+        "match_keys": ["mướp đắng", "khổ qua", "trứng", "hành"],
+        "cook_time_min": 12,
+        "calories": 325,
+        "protein_g": 16.0,
+        "fat_g": 13.0,
+        "carbs_g": 35.0,
+        "portion_g": 310,
+        "ingredients_used": ["180g Khổ qua thái lát", "2 quả Trứng gà", "Hành tím & tiêu"],
+        "steps_short": "Thái mỏng khổ qua ngâm nước đá bớt đắng, xào nhanh 3 phút rồi rưới trứng đảo đều.",
+        "steps": [
+            "B1: Bỏ ruột khổ qua, thái lát mỏng ngâm nước đá 5 phút cho giòn và dịu vị đắng.",
+            "B2: Xào khổ qua trên lửa lớn 3 phút rồi cho trứng đánh tan vào đảo chín.",
+        ],
+        "health_note": "Rất tốt cho người tiểu đường type 2 nhờ hoạt chất hỗ trợ ổn định đường huyết.",
+    },
+    {
+        "name_vi": "Cá kho tộ & rau muống luộc nước chanh",
+        "match_keys": ["cá", "rau muống", "rau", "gừng"],
+        "cook_time_min": 25,
+        "calories": 465,
+        "protein_g": 31.0,
+        "fat_g": 12.0,
+        "carbs_g": 55.0,
+        "portion_g": 370,
+        "ingredients_used": ["150g Cá basa / cá lóc", "150g Rau muống", "Nước dừa, gừng tiêu & Cơm vừa"],
+        "steps_short": "Kho cá lửa nhỏ với gừng, tiêu và nước dừa tươi 18 phút; rau muống luộc giữ nước chấm chanh.",
+        "steps": [
+            "B1: Ướp cá 15 phút với nước mắm, tiêu, hành tím và gừng thái sợi.",
+            "B2: Kho liu riu cùng chút nước dừa cho nước sốt sánh lại, dùng kèm rau muống luộc.",
+        ],
+        "health_note": "Bữa cơm Việt truyền thống giàu Omega-3 và chất xơ.",
+    },
+    {
+        "name_vi": "Canh bí đỏ nấu thịt băm & trứng chiên hành",
+        "match_keys": ["bí đỏ", "thịt heo", "thịt", "trứng", "hành"],
+        "cook_time_min": 16,
+        "calories": 420,
+        "protein_g": 23.0,
+        "fat_g": 15.0,
+        "carbs_g": 48.0,
+        "portion_g": 370,
+        "ingredients_used": ["180g Bí đỏ cắt khối", "80g Thịt băm", "2 quả Trứng gà", "Hành ngò"],
+        "steps_short": "Xào sơ thịt băm rồi nấu canh bí đỏ 10 phút cho bùi ngọt; chiên trứng mỏng với hành lá.",
+        "steps": [
+            "B1: Đảo săn thịt băm rồi đổ nước sôi nấu cùng bí đỏ cắt miếng vừa ăn 10 phút.",
+            "B2: Chiên trứng gà với hành lá trên chảo chống dính với ít dầu.",
+        ],
+        "health_note": "Giàu Beta-carotene tốt cho mắt và trí não.",
     },
 ]
 
@@ -1328,41 +1508,54 @@ def suggest_fridge_recipes(
     daily_goal: float = 2000.0,
     user_conditions: list[str] | None = None,
     user_allergies: list[str] | None = None,
+    extra_recipes: list[dict[str, Any]] | None = None,
 ) -> dict:
-    """Goi y 3 mon nau nhanh tai nha tu nguyen lieu tu lanh + loc di ung/benh ly."""
+    """Goi y toi da 5 mon nau nhanh tai nha tu nguyen lieu chup/nhap + loc di ung/benh ly."""
     cleaned_ings = [x.strip() for x in ingredients if x.strip()]
     if not cleaned_ings:
-        cleaned_ings = ["Trứng gà", "Đậu hũ", "Cà chua", "Ức gà", "Rau cải xanh"]
+        cleaned_ings = ["Trứng gà", "Đậu hũ", "Cà chua", "Ức gà", "Bắp cải"]
 
     ing_norm = " ".join(cleaned_ings).lower()
     cond_str = " ".join(user_conditions or []).lower()
     all_str = " ".join(user_allergies or []).lower()
 
     results: list[dict[str, Any]] = []
-    for r in _FRIDGE_RECIPE_BANK:
-        name = str(r["name_vi"])
-        # Loc di ung tom/hai san hoac dau nanh
-        if ("tôm" in all_str or "hải sản" in all_str) and "tôm" in name.lower():
-            continue
-        if ("đậu nành" in all_str) and "đậu hũ" in name.lower():
-            continue
-        if ("gout" in cond_str) and "tôm" in name.lower():
-            continue
+    seen_names: set[str] = set()
 
+    def _safe_add(r: dict[str, Any], score: int):
+        name = str(r.get("name_vi") or "").strip()
+        if not name or name.lower() in seen_names:
+            return
+        nlow = name.lower()
+        if ("tôm" in all_str or "hải sản" in all_str) and "tôm" in nlow:
+            return
+        if ("đậu nành" in all_str) and "đậu hũ" in nlow:
+            return
+        if ("gout" in cond_str) and "tôm" in nlow:
+            return
+        seen_names.add(nlow)
+        item = dict(r)
+        item["match_score"] = score
+        if "tiểu đường" in cond_str:
+            item["health_note"] = str(item.get("health_note") or "") + " (Khuyên dùng cơm gạo lứt hoặc giảm 1/3 cơm trắng)."
+        results.append(item)
+
+    # Uu tien cong thuc Gemini AI sinh theo dung nguyen lieu chup (neu co)
+    for r in (extra_recipes or []):
+        if isinstance(r, dict):
+            _safe_add(r, 99)
+
+    for r in _FRIDGE_RECIPE_BANK:
         mkeys = r.get("match_keys")
         key_list = mkeys if isinstance(mkeys, list) else []
         hits = sum(1 for k in key_list if str(k) in ing_norm)
-        item: dict[str, Any] = dict(r)
-        item["match_score"] = hits
-        if "tiểu đường" in cond_str:
-            item["health_note"] = str(r["health_note"]) + " (Khuyên dùng cơm gạo lứt hoặc giảm 1/3 cơm trắng)."
-        results.append(item)
+        _safe_add(r, hits)
 
     results.sort(key=lambda x: int(x.get("match_score") or 0), reverse=True)
     return {
         "detected_ingredients": cleaned_ings,
         "target_meal_kcal": max(round(daily_goal * 0.32), 400),
-        "recipes": results[:3],
+        "recipes": results[:5],
     }
 
 

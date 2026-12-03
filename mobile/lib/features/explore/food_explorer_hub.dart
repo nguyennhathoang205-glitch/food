@@ -1,10 +1,10 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/app_colors.dart';
+import '../../core/explorer_catalog_data.dart';
 import '../../core/meal_slot.dart';
 import '../../models/models.dart';
 import '../../services/offline_service.dart';
@@ -13,363 +13,11 @@ import '../../widgets/pro_smart_sheets.dart' show VietnamesePortionHelper;
 import '../community/recipe_compose_screen.dart';
 import '../community/teach_food_screen.dart';
 
-// ============================================================
-// DATA MODEL CHO KHO THUC PHAM / CONG THUC / THUC DON COMBO
-// ============================================================
+export '../../core/explorer_catalog_data.dart';
 
-class ExplorerFoodItem {
-  final String id;
-  final String title;
-  final String category; // 'food' | 'recipe' | 'menu'
-  final int? classId;
-  final String? assetPath;
-  final Uint8List? imageBytes;
-  final int baseGrams;
-  final double calories;
-  final double proteinG;
-  final double fatG;
-  final double carbsG;
-  final double fiberG;
-  final double sodiumMg;
-  final double sugarG;
-  final double purineMg;
-  final int glycemicIndex;
-  final String sourceNote;
-  final List<Map<String, dynamic>> ingredients; // [{name, grams, unit, kcal}]
-  final List<String> steps; // ['B1: ...', 'B2: ...']
-  final bool isCustom;
-
-  const ExplorerFoodItem({
-    required this.id,
-    required this.title,
-    required this.category,
-    this.classId,
-    this.assetPath,
-    this.imageBytes,
-    required this.baseGrams,
-    required this.calories,
-    required this.proteinG,
-    required this.fatG,
-    required this.carbsG,
-    this.fiberG = 2.2,
-    this.sodiumMg = 320,
-    this.sugarG = 3.5,
-    this.purineMg = 65,
-    this.glycemicIndex = 52,
-    this.sourceNote =
-        'Số liệu chuẩn hóa theo Viện Dinh Dưỡng Quốc Gia Việt Nam (NIN) & USDA',
-    this.ingredients = const [],
-    this.steps = const [],
-    this.isCustom = false,
-  });
-
-  bool get isHighProtein =>
-      calories > 0 && ((proteinG * 4.0) / calories) >= 0.24;
-  bool get isLowCarb => calories > 0 && ((carbsG * 4.0) / calories) <= 0.35;
-  bool get isLowFat => calories > 0 && ((fatG * 9.0) / calories) <= 0.25;
-  bool get isHighFiber => fiberG >= 3.5;
-  bool get isLowGL => ((carbsG * glycemicIndex) / 100.0) <= 14.0;
-}
-
-// Danh sach Cong thuc nau an Viet Nam chuan dinh duong (chi tiet nguyen lieu song + B1..B4)
-const List<ExplorerFoodItem> kBuiltInVietnameseRecipes = [
-  ExplorerFoodItem(
-    id: 'rc_ca_basa_kho',
-    title: 'Cơm cá basa kho tộ',
-    category: 'recipe',
-    classId: 18,
-    baseGrams: 100,
-    calories: 124,
-    proteinG: 8.58,
-    fatG: 1.45,
-    carbsG: 19.07,
-    fiberG: 2.8,
-    sodiumMg: 340,
-    sugarG: 2.4,
-    purineMg: 72,
-    glycemicIndex: 50,
-    sourceNote:
-        'Số liệu chuẩn hóa theo Viện Dinh Dưỡng Quốc Gia Việt Nam (NIN) & Máy tính dinh dưỡng FoodScan AI',
-    ingredients: [
-      {'name': 'Cá basa, 100% nạc, sống', 'amount': '150g', 'kcal': 123},
-      {'name': 'Gạo lứt trắng nấu cơm', 'amount': '80g', 'kcal': 290},
-      {'name': 'Rau muống tươi luộc kèm', 'amount': '100g', 'kcal': 21},
-      {'name': 'Nước dừa tươi kho cá', 'amount': '80ml', 'kcal': 15},
-      {'name': 'Đường mía thô, phên', 'amount': '2.5g', 'kcal': 9},
-      {'name': 'Hành tím băm', 'amount': '10g', 'kcal': 7},
-      {'name': 'Tỏi ta đập dập', 'amount': '5g', 'kcal': 7},
-      {'name': 'Nước mắm cá truyền thống (giàu đạm)', 'amount': '8ml', 'kcal': 5},
-      {'name': 'Hạt tiêu đen xay', 'amount': '1.25g', 'kcal': 5},
-      {'name': 'Nước màu cốt dừa', 'amount': '0.75g', 'kcal': 2},
-      {'name': 'Hành lá thái nhỏ', 'amount': '3g', 'kcal': 1},
-      {'name': 'Quả ớt cay đỏ (sừng, hiểm)', 'amount': '1g', 'kcal': 1},
-      {'name': 'Củ gừng non thái sợi', 'amount': '3g', 'kcal': 0},
-    ],
-    steps: [
-      'B1: Rửa cá basa với nước muối pha loãng và gừng để khử mùi tanh, sau đó thấm khô. Ướp cá với hành tím, tỏi, nước mắm, nước màu dừa và tiêu trong khoảng 15 - 20 phút.',
-      'B2: Cho cá và nước ướp vào nồi đất. Thêm nước lọc hoặc nước dừa tươi (khoảng 1/2 bát con). Đun lửa lớn cho sôi bùng lên, sau đó hạ lửa nhỏ liu riu.',
-      'B3: Kho đến khi nước sốt sệt lại, thịt cá săn chắc và thấm vị. Cho thêm gừng sợi, hành lá và ớt vào rồi tắt bếp.',
-      'B4: Hấp hoặc luộc rau xanh trong lúc chờ kho cá. Xới cơm gạo lứt ra bát, dùng kèm với cá kho nóng hổi và rau luộc để cân bằng đường huyết.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'rc_com_bi_cha_trung',
-    title: 'Cơm bì chả trứng Sài Gòn',
-    category: 'recipe',
-    classId: 22,
-    baseGrams: 100,
-    calories: 157,
-    proteinG: 9.4,
-    fatG: 5.2,
-    carbsG: 18.2,
-    fiberG: 1.9,
-    sodiumMg: 390,
-    sugarG: 3.1,
-    purineMg: 68,
-    glycemicIndex: 58,
-    ingredients: [
-      {'name': 'Cơm tấm nấu chín', 'amount': '180g', 'kcal': 234},
-      {'name': 'Thịt nạc vai heo ướp nướng', 'amount': '85g', 'kcal': 195},
-      {'name': 'Chả trứng hấp (trứng, miến, mộc nhĩ)', 'amount': '50g', 'kcal': 78},
-      {'name': 'Bì heo thái sợi trộn thính gạo', 'amount': '30g', 'kcal': 56},
-      {'name': 'Đồ chua cà rốt & củ cải ngâm', 'amount': '35g', 'kcal': 27},
-      {'name': 'Dưa leo thái lát & cà chua', 'amount': '40g', 'kcal': 8},
-      {'name': 'Mỡ hành & nước mắm pha loãng', 'amount': '15ml', 'kcal': 28},
-    ],
-    steps: [
-      'B1: Ướp thịt heo với tỏi, sả băm, chút mật ong và nước mắm trong 30 phút rồi nướng áp chảo hoặc nồi chiên không dầu ở 190°C.',
-      'B2: Đánh trứng gà với thịt băm, miến ngâm mềm, mộc nhĩ thái chỉ, hấp cách thủy 20 phút rồi phết lòng đỏ trứng lên mặt.',
-      'B3: Bày cơm tấm ra đĩa, xếp thịt nướng, chả trứng, bì thính, dưa leo và đồ chua xung quanh.',
-      'B4: Rưới lượng nhỏ nước mắm chua ngọt vừa ăn để kiểm soát lượng Natri.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'rc_com_ga_luoc_hoi_an',
-    title: 'Cơm gà xé phay rau răm',
-    category: 'recipe',
-    classId: 20,
-    baseGrams: 100,
-    calories: 148,
-    proteinG: 11.8,
-    fatG: 3.6,
-    carbsG: 17.1,
-    fiberG: 2.4,
-    sodiumMg: 290,
-    sugarG: 1.8,
-    purineMg: 75,
-    glycemicIndex: 52,
-    ingredients: [
-      {'name': 'Ức & đùi gà ta bỏ da luộc chín', 'amount': '120g', 'kcal': 198},
-      {'name': 'Cơm nấu nước luộc gà nghệ', 'amount': '160g', 'kcal': 215},
-      {'name': 'Hành tây, rau răm, đu đủ bào', 'amount': '60g', 'kcal': 22},
-      {'name': 'Nước cốt chanh, tỏi ớt & gừng', 'amount': '15ml', 'kcal': 8},
-      {'name': 'Nước canh gà hành ngò', 'amount': '150ml', 'kcal': 25},
-    ],
-    steps: [
-      'B1: Luộc gà cùng gừng đập dập và chút nghệ tươi cho thơm, vớt ra để nguội rồi xé phay vừa ăn.',
-      'B2: Dùng nước luộc gà đã hớt bớt váng mỡ để nấu cơm giúp hạt cơm bóng đẹp mà không ngấy.',
-      'B3: Trộn thịt gà xé với hành tây ngâm đá, rau răm, chút nước cốt chanh và tiêu.',
-      'B4: Ăn kèm đu đủ bào, dưa leo và chén canh nước luộc gà thanh ngọt.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'rc_canh_chua_ca_loc',
-    title: 'Canh chua cá lóc miền Nam',
-    category: 'recipe',
-    classId: 15,
-    baseGrams: 100,
-    calories: 68,
-    proteinG: 7.5,
-    fatG: 1.8,
-    carbsG: 5.4,
-    fiberG: 3.8,
-    sodiumMg: 310,
-    sugarG: 3.2,
-    purineMg: 60,
-    glycemicIndex: 35,
-    ingredients: [
-      {'name': 'Cá lóc đồng cắt khoanh', 'amount': '150g', 'kcal': 145},
-      {'name': 'Bạc hà (dọc mùng), đậu bắp, giá đỗ', 'amount': '140g', 'kcal': 36},
-      {'name': 'Cà chua & thơm (dứa) chín', 'amount': '80g', 'kcal': 32},
-      {'name': 'Me vắt lấy nước cốt', 'amount': '15g', 'kcal': 18},
-      {'name': 'Ngò om, ngò gai & ớt sừng', 'amount': '10g', 'kcal': 3},
-    ],
-    steps: [
-      'B1: Làm sạch cá lóc, chần sơ qua nước sôi để khử tanh.',
-      'B2: Nấu sôi nước với nước cốt me và thơm, cho cá lóc vào nấu chín rồi vớt bọt.',
-      'B3: Cho cà chua, đậu bắp, bạc hà và giá đỗ vào nấu thêm 2-3 phút cho rau giữ độ giòn và vitamin.',
-      'B4: Rắc ngò om, ngò gai lên trên và dùng nóng cùng cơm.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'rc_bo_xao_nam_ot_chuong',
-    title: 'Bò xào nấm & ớt chuông',
-    category: 'recipe',
-    classId: 12,
-    baseGrams: 100,
-    calories: 121,
-    proteinG: 10.6,
-    fatG: 4.5,
-    carbsG: 9.5,
-    fiberG: 4.2,
-    sodiumMg: 270,
-    sugarG: 2.6,
-    purineMg: 82,
-    glycemicIndex: 38,
-    ingredients: [
-      {'name': 'Thịt thăn bò thái mỏng', 'amount': '110g', 'kcal': 165},
-      {'name': 'Nấm đùi gà & nấm hương tươi', 'amount': '100g', 'kcal': 38},
-      {'name': 'Ớt chuông xanh đỏ & hành tây', 'amount': '90g', 'kcal': 28},
-      {'name': 'Dầu ô liu / dầu cải áp chảo', 'amount': '5ml', 'kcal': 42},
-      {'name': 'Tỏi băm, dầu hào ít muối & tiêu', 'amount': '10g', 'kcal': 12},
-    ],
-    steps: [
-      'B1: Ướp thịt bò với tỏi băm, tiêu và 1 thìa cà phê dầu hào trong 10 phút.',
-      'B2: Phi thơm tỏi với lượng dầu tối thiểu, xào nhanh thịt bò trên lửa lớn 1-2 phút cho tái mềm rồi trút ra đĩa.',
-      'B3: Cho nấm và ớt chuông vào đảo chín tới, sau đó trút thịt bò vào đảo đều 30 giây rồi tắt bếp.',
-      'B4: Dùng nóng với cơm trắng hoặc cơm gạo lứt.',
-    ],
-  ),
-];
-
-// Danh sach Thuc don Combo Mam com Viet (nhu Anh 2)
-const List<ExplorerFoodItem> kBuiltInVietnameseMenuCombos = [
-  ExplorerFoodItem(
-    id: 'mn_bo_ham_com_rau_ep',
-    title: 'Bò hầm cà chua - Cơm trắng - Rau xào - Nước ép',
-    category: 'menu',
-    classId: 22,
-    baseGrams: 620,
-    calories: 518,
-    proteinG: 31.5,
-    fatG: 12.8,
-    carbsG: 68.4,
-    fiberG: 6.5,
-    sodiumMg: 480,
-    sugarG: 7.2,
-    purineMg: 95,
-    glycemicIndex: 52,
-    ingredients: [
-      {'name': 'Bò hầm cà chua & cà rốt mềm', 'amount': '180g', 'kcal': 215},
-      {'name': 'Cơm trắng (1 chén vừa)', 'amount': '150g', 'kcal': 195},
-      {'name': 'Rau cải ngọt xào tỏi ít dầu', 'amount': '120g', 'kcal': 58},
-      {'name': 'Dưa leo & cà chua bi tráng miệng', 'amount': '50g', 'kcal': 12},
-      {'name': 'Nước ép cam / bưởi nguyên chất không đường', 'amount': '120ml', 'kcal': 38},
-    ],
-    steps: [
-      'B1: Hầm thịt bò nạc vai với cà chua, cà rốt và hành tây trong 35 phút cho mềm ngọt tự nhiên.',
-      'B2: Xào nhanh rau cải trên lửa lớn với tỏi đập dập và 1/2 thìa dầu thực vật.',
-      'B3: Ăn phần rau xào và thịt bò hầm trước, dùng cơm trắng sau để giảm tốc độ hấp thu đường huyết.',
-      'B4: Uống nước ép trái cây tươi không đường sau bữa ăn 15 phút để bổ sung Vitamin C giúp tăng hấp thu sắt.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'mn_bo_kho_gao_lut_trai_cay',
-    title: 'Bò kho su su - Cơm gạo lứt - Trái cây',
-    category: 'menu',
-    classId: 20,
-    baseGrams: 450,
-    calories: 503,
-    proteinG: 32.0,
-    fatG: 13.5,
-    carbsG: 62.0,
-    fiberG: 7.8,
-    sodiumMg: 450,
-    sugarG: 5.5,
-    purineMg: 88,
-    glycemicIndex: 44,
-    ingredients: [
-      {'name': 'Thịt bắp bò kho gừng sả', 'amount': '130g', 'kcal': 210},
-      {'name': 'Su su & cà rốt hầm kèm', 'amount': '100g', 'kcal': 38},
-      {'name': 'Cơm gạo lứt dẻo', 'amount': '140g', 'kcal': 215},
-      {'name': 'Thanh long / ổi tráng miệng', 'amount': '80g', 'kcal': 40},
-    ],
-    steps: [
-      'B1: Kho bắp bò với sả cây, gừng, quế hồi và su su cắt khúc vừa ăn.',
-      'B2: Kết hợp cùng cơm gạo lứt giàu chất xơ giúp no lâu và kiểm soát tải lượng đường huyết (GL thấp).',
-      'B3: Tráng miệng với ổi hoặc thanh long giàu chất xơ hòa tan.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'mn_ca_basa_kho_com_rau_muong',
-    title: 'Cá basa kho tiêu - Canh rau - Cơm - Trái cây',
-    category: 'menu',
-    classId: 18,
-    baseGrams: 450,
-    calories: 487,
-    proteinG: 29.8,
-    fatG: 11.2,
-    carbsG: 65.5,
-    fiberG: 5.9,
-    sodiumMg: 420,
-    sugarG: 4.8,
-    purineMg: 74,
-    glycemicIndex: 48,
-    ingredients: [
-      {'name': 'Cá basa kho tiêu nồi đất', 'amount': '130g', 'kcal': 185},
-      {'name': 'Canh rau ngót / rau muống nấu tôm', 'amount': '120g', 'kcal': 42},
-      {'name': 'Cơm trắng / gạo lứt', 'amount': '140g', 'kcal': 225},
-      {'name': 'Bưởi da xanh tráng miệng', 'amount': '60g', 'kcal': 35},
-    ],
-    steps: [
-      'B1: Kho cá basa với tiêu đen, gừng và nước dừa tươi cho thấm vị.',
-      'B2: Nấu canh rau xanh thanh mát giúp bổ sung nước và chất xơ.',
-      'B3: Kết hợp cùng cơm và vài múi bưởi tráng miệng.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'mn_bo_xao_ca_tim_gao_lut',
-    title: 'Bò xào cà tím - Cơm gạo lứt - Rau - Trái cây',
-    category: 'menu',
-    classId: 12,
-    baseGrams: 550,
-    calories: 504,
-    proteinG: 28.5,
-    fatG: 12.0,
-    carbsG: 69.0,
-    fiberG: 8.2,
-    sodiumMg: 390,
-    sugarG: 6.0,
-    purineMg: 80,
-    glycemicIndex: 42,
-    ingredients: [
-      {'name': 'Thịt bò xào cà tím & tía tô', 'amount': '180g', 'kcal': 210},
-      {'name': 'Cơm gạo lứt hạt tròn', 'amount': '150g', 'kcal': 215},
-      {'name': 'Bắp cải & bông cải xanh luộc', 'amount': '120g', 'kcal': 42},
-      {'name': 'Dưa hấu / táo tráng miệng', 'amount': '100g', 'kcal': 37},
-    ],
-    steps: [
-      'B1: Cà tím áp chảo mềm rồi xào nhanh với thịt bò, tỏi và lá tía tô.',
-      'B2: Dùng kèm bông cải luộc và cơm gạo lứt giúp tối ưu lượng chất xơ >8g cho bữa chính.',
-    ],
-  ),
-  ExplorerFoodItem(
-    id: 'mn_uc_ga_khoai_lang_salad',
-    title: 'Ức gà áp chảo - Khoai lang mật - Salad bơ trứng',
-    category: 'menu',
-    classId: 25,
-    baseGrams: 420,
-    calories: 465,
-    proteinG: 38.5,
-    fatG: 14.2,
-    carbsG: 45.0,
-    fiberG: 7.4,
-    sodiumMg: 290,
-    sugarG: 5.2,
-    purineMg: 78,
-    glycemicIndex: 40,
-    ingredients: [
-      {'name': 'Ức gà phi lê áp chảo thảo mộc', 'amount': '140g', 'kcal': 225},
-      {'name': 'Khoai lang hấp nguyên vỏ', 'amount': '120g', 'kcal': 105},
-      {'name': 'Salad xà lách, cà chua bi & bơ sáp', 'amount': '110g', 'kcal': 85},
-      {'name': '1/2 quả trứng gà luộc', 'amount': '50g', 'kcal': 50},
-    ],
-    steps: [
-      'B1: Áp chảo ức gà với chút tiêu, hương thảo và dầu ô liu trong 4 phút mỗi mặt.',
-      'B2: Hấp chín khoai lang và trộn salad rau xanh với bơ sáp cắt hạt lựu.',
-    ],
-  ),
-];
+// Dữ liệu ExplorerFoodItem, kBuiltInVietnameseRecipes (26 công thức),
+// kBuiltInVietnameseMenuCombos (18 thực đơn) và kExtraExploreFoods (+43 món)
+// được tách gọn vào core/explorer_catalog_data.dart.
 
 // ============================================================
 // MAN CHI TIET MON AN / CONG THUC / THUC DON CHUYEN SAU (ANH 1, 4, 5, 6)
@@ -1694,6 +1342,7 @@ class _FoodExplorerHubScreenState extends State<FoodExplorerHubScreen> {
     } else {
       source = [
         ..._offlineFoods,
+        ...kExtraExploreFoods,
         ..._customItems.where((x) => x.category == 'food'),
       ];
     }
@@ -2401,6 +2050,18 @@ class _FoodExplorerHubScreenState extends State<FoodExplorerHubScreen> {
             children: [
               Builder(
                 builder: (_) {
+                  if (item.assetPath != null) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: Image.asset(
+                        item.assetPath!,
+                        width: 52,
+                        height: 52,
+                        fit: BoxFit.cover,
+                        cacheWidth: 156,
+                      ),
+                    );
+                  }
                   final resolvedId =
                       item.classId ?? OfflineFoods.matchClassIdSync(item.title);
                   if (resolvedId != null) {

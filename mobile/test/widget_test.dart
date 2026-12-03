@@ -264,4 +264,32 @@ void main() {
     }
     expect(seenAssets.length, greaterThanOrEqualTo(25));
   });
+
+  test('Expanded Recipes, Menus and Extra Foods all have valid image assets', () {
+    expect(kBuiltInVietnameseRecipes.length, greaterThanOrEqualTo(25));
+    expect(kBuiltInVietnameseMenuCombos.length, greaterThanOrEqualTo(18));
+    expect(kExtraExploreFoods.length, greaterThanOrEqualTo(40));
+
+    for (final item in [
+      ...kBuiltInVietnameseRecipes,
+      ...kBuiltInVietnameseMenuCombos,
+      ...kExtraExploreFoods,
+    ]) {
+      final path = item.assetPath ??
+          (item.classId != null ? 'assets/food_thumbs/${item.classId}.jpg' : null);
+      expect(path, isNotNull, reason: 'Missing photo for ${item.title}');
+      expect(
+        File(path!).existsSync(),
+        isTrue,
+        reason: 'Missing asset file $path for ${item.title}',
+      );
+      if (item.category == 'recipe') {
+        expect(item.ingredients.isNotEmpty, isTrue, reason: '${item.title} missing ingredients');
+        expect(item.steps.isNotEmpty, isTrue, reason: '${item.title} missing steps');
+      }
+    }
+
+    expect(findBuiltInRecipeForDish('Bún bò Huế')?.title, contains('Bún bò'));
+    expect(findBuiltInRecipeForDish('Ramen Nhật')?.steps, isNotEmpty);
+  });
 }
