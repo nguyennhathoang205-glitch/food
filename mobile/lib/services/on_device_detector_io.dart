@@ -148,8 +148,10 @@ class OnDeviceDetector {
     int targetH,
     bool isNchw,
   ) {
-    final decoded = img.decodeImage(imageBytes);
-    if (decoded == null) return null;
+    final rawDecoded = img.decodeImage(imageBytes);
+    if (rawDecoded == null) return null;
+    // Xoay anh theo EXIF de khop 100% voi ui.instantiateImageCodec tren iPhone/Android.
+    final decoded = img.bakeOrientation(rawDecoded);
 
     final meta = computeLetterboxMeta(
       decoded.width,
@@ -163,36 +165,43 @@ class OnDeviceDetector {
       height: meta.newH.round(),
       interpolation: img.Interpolation.linear,
     );
-    final canvas = img.Image(width: targetW, height: targetH);
-    img.fill(canvas, color: img.ColorRgb8(114, 114, 114));
-    img.compositeImage(
-      canvas,
-      resized,
-      dstX: meta.padX.round(),
-      dstY: meta.padY.round(),
-    );
+    final padX = meta.padX.round();
+    final padY = meta.padY.round();
+    final resW = resized.width;
+    final resH = resized.height;
 
     final floatInput = Float32List(targetW * targetH * 3);
     final planeSize = targetW * targetH;
+    const padVal = 114.0 / 255.0;
+
     if (isNchw) {
-      var idx = 0;
-      for (var y = 0; y < targetH; y++) {
-        for (var x = 0; x < targetW; x++) {
-          final p = canvas.getPixel(x, y);
-          floatInput[idx] = p.r / 255.0;
-          floatInput[planeSize + idx] = p.g / 255.0;
-          floatInput[2 * planeSize + idx] = p.b / 255.0;
-          idx++;
+      floatInput.fillRange(0, floatInput.length, padVal);
+      for (var y = 0; y < resH; y++) {
+        final dstY = padY + y;
+        if (dstY < 0 || dstY >= targetH) continue;
+        for (var x = 0; x < resW; x++) {
+          final dstX = padX + x;
+          if (dstX < 0 || dstX >= targetW) continue;
+          final p = resized.getPixel(x, y);
+          final idx = dstY * targetW + dstX;
+          floatInput[idx] = p.rNormalized.toDouble();
+          floatInput[planeSize + idx] = p.gNormalized.toDouble();
+          floatInput[2 * planeSize + idx] = p.bNormalized.toDouble();
         }
       }
     } else {
-      var idx = 0;
-      for (var y = 0; y < targetH; y++) {
-        for (var x = 0; x < targetW; x++) {
-          final p = canvas.getPixel(x, y);
-          floatInput[idx++] = p.r / 255.0;
-          floatInput[idx++] = p.g / 255.0;
-          floatInput[idx++] = p.b / 255.0;
+      floatInput.fillRange(0, floatInput.length, padVal);
+      for (var y = 0; y < resH; y++) {
+        final dstY = padY + y;
+        if (dstY < 0 || dstY >= targetH) continue;
+        for (var x = 0; x < resW; x++) {
+          final dstX = padX + x;
+          if (dstX < 0 || dstX >= targetW) continue;
+          final p = resized.getPixel(x, y);
+          final base = (dstY * targetW + dstX) * 3;
+          floatInput[base] = p.rNormalized.toDouble();
+          floatInput[base + 1] = p.gNormalized.toDouble();
+          floatInput[base + 2] = p.bNormalized.toDouble();
         }
       }
     }
@@ -294,10 +303,21 @@ class OnDeviceDetector {
       ..sort((a, b) => b.score.compareTo(a.score));
     final kept = <OnDeviceDetection>[];
     for (final c in sorted) {
+      final cArea = math.max(1e-6, (c.x2 - c.x1) * (c.y2 - c.y1));
       final conflict = kept.any((k) {
         final ov = _iou(k, c);
-        if (k.classId == c.classId) return ov >= sameClassIou;
-        return ov >= crossClassIou;
+        if (k.classId == c.classId && ov >= sameClassIou) return true;
+        if (ov >= crossClassIou) return true;
+
+        // Loai bo box con nam gon ben trong to/dia chinh (>= 65% dien tich box con nam trong k)
+        // de tranh mieng ca rot/thit trong to bo kho bi tach thanh mon rieng nhan 3-4x calo.
+        final kArea = math.max(1e-6, (k.x2 - k.x1) * (k.y2 - k.y1));
+        if (cArea < kArea * 0.40) {
+          final ix = math.max(0.0, math.min(k.x2, c.x2) - math.max(k.x1, c.x1));
+          final iy = math.max(0.0, math.min(k.y2, c.y2) - math.max(k.y1, c.y1));
+          if ((ix * iy) / cArea >= 0.65) return true;
+        }
+        return false;
       });
       if (!conflict) {
         kept.add(c);

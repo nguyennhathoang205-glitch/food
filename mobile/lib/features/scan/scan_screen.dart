@@ -2092,9 +2092,12 @@ class _ScanScreenState extends State<ScanScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text(
-                        'Chưa đúng món? Chọn từ 150+ món lưu trên máy (Offline)',
-                        style: TextStyle(
+                      label: Text(
+                        (mainDishIndex != null &&
+                                detections[mainDishIndex!].confidence < 0.45)
+                            ? 'Độ tin cậy thấp (${(detections[mainDishIndex!].confidence * 100).round()}%) · Chạm để chọn đúng món từ 150+ món'
+                            : 'Chưa đúng món? Chọn từ 150+ món lưu trên máy (Offline)',
+                        style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                         ),

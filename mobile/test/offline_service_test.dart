@@ -127,6 +127,18 @@ void main() {
     );
     expect(taoVsOtChuong.length, 1);
     expect(taoVsOtChuong.first.classId, 1000);
+
+    // Box con nam gon trong to bo kho (carrot/topping) phai bi loai bo de khong nhan 4x calo,
+    // trong khi 2 dia khac nhau nam canh nhau van duoc giu lai.
+    final nestedAndSeparate = OnDeviceDetector.applyNms([
+      const OnDeviceDetection(8, 0.89, x1: 0.45, y1: 0.10, x2: 0.95, y2: 0.90),
+      const OnDeviceDetection(20, 0.86, x1: 0.72, y1: 0.36, x2: 0.88, y2: 0.56),
+      const OnDeviceDetection(20, 0.76, x1: 0.50, y1: 0.15, x2: 0.65, y2: 0.30),
+      const OnDeviceDetection(25, 0.72, x1: 0.02, y1: 0.05, x2: 0.40, y2: 0.55),
+    ]);
+    expect(nestedAndSeparate.length, 2);
+    expect(nestedAndSeparate[0].classId, 8);
+    expect(nestedAndSeparate[1].classId, 25);
   });
 }
 
