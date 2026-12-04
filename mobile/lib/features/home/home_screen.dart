@@ -1500,13 +1500,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: accent,
                               ),
                             ),
-                            const Spacer(),
-                            Text(
-                              _dedupNames(slotMeals),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: primaryDark,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _dedupNames(slotMeals),
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryDark,
+                                ),
                               ),
                             ),
                           ],

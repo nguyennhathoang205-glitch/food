@@ -705,8 +705,9 @@ class _ScanScreenState extends State<ScanScreen> {
         ),
       );
 
-      // Song yeu / mat mang: sau 20 giay chuyen sang AI tren may thay vi treo.
-      final streamed = await request.send().timeout(const Duration(seconds: 20));
+      // Server cho Gemini toi 18s + YOLO/3D (~2-4s) + upload anh camera:
+      // cho toi da 28s de tranh cat nham khi mang hoi cham, het han moi fallback offline.
+      final streamed = await request.send().timeout(const Duration(seconds: 28));
 
       final response = await http.Response.fromStream(streamed);
 

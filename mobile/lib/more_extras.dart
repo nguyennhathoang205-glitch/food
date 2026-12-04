@@ -94,12 +94,17 @@ class StreakInsightCard extends StatelessWidget {
                   fontSize: 15,
                 ),
               ),
-              const Spacer(),
-              Text(
-                loggedDays == 0
-                    ? ''
-                    : 'TB ${avg.round()} kcal/ngày ($loggedDays ngày có ghi)',
-                style: const TextStyle(color: _muted, fontSize: 11),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  loggedDays == 0
+                      ? ''
+                      : 'TB ${avg.round()} kcal/ngày ($loggedDays ngày có ghi)',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
               ),
             ],
           ),
