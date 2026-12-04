@@ -209,7 +209,7 @@ class _NutritionLabelScannerViewState extends State<NutritionLabelScannerView> {
                   CircularProgressIndicator(color: primary),
                   SizedBox(height: 14),
                   Text(
-                    'Gemini AI đang phân tích nhãn dinh dưỡng...',
+                    'FoodScan AI đang phân tích nhãn dinh dưỡng...',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: accent,

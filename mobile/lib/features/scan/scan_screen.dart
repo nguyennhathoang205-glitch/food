@@ -1225,7 +1225,7 @@ class _ScanScreenState extends State<ScanScreen> {
         ? ((cal / currentGrams) * 100).round()
         : 250;
     if (nutritionSource == 'gemini') {
-      return 'Ước tính bởi Gemini Vision cho khẩu phần ~$currentGrams g (~$kcalPer100g kcal/100g) · Chỉnh gram ở thanh trượt bên dưới';
+      return 'Ước tính bởi FoodScan AI cho khẩu phần ~$currentGrams g (~$kcalPer100g kcal/100g) · Chỉnh gram ở thanh trượt bên dưới';
     }
     if (nutritionSource == 'offline_ai') {
       return 'AI TFLite trên máy (Offline) · Khẩu phần ~$currentGrams g (~$kcalPer100g kcal/100g) · Không cần mạng';
@@ -3667,7 +3667,7 @@ class MainDishBanner extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   [
-                    if (fromGemini) '✨ Gemini Vision AI',
+                    if (fromGemini) '✨ FoodScan AI Vision',
                     if (isOffline) '⚡ AI TFLite trên máy (Offline)',
                     if (!fromGemini) 'Độ tin cậy ${(confidence * 100).round()}%',
                     if (componentCount > 1) '$componentCount thành phần trong mâm',
